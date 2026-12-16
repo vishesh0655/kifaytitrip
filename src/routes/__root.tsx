@@ -11,7 +11,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { LeaveNote } from "@/components/LeaveNote";
+import { LeaveNote, telegramNoteUrl } from "@/components/LeaveNote";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { LanguageProvider } from "@/lib/language";
@@ -132,7 +132,7 @@ function RootComponent() {
       <LanguageProvider>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
-      {import.meta.env.MODE !== "pages" && <LeaveNote />}
+      {(telegramNoteUrl || import.meta.env.MODE !== "pages") && <LeaveNote />}
       <Toaster />
       </LanguageProvider>
     </QueryClientProvider>

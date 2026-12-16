@@ -24,6 +24,8 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: npm run build -- --mode pages
+        env:
+          VITE_TELEGRAM_NOTE_URL: ${{ vars.VITE_TELEGRAM_NOTE_URL }}
       - run: test -s dist/client/index.html && test -s dist/client/planner/index.html
       - uses: actions/upload-pages-artifact@v3
         with:

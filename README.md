@@ -1,5 +1,25 @@
 # Kifayati Trip
 
+## Deliver visitor notes to Telegram
+
+1. Create a bot using `/newbot` in [@BotFather](https://t.me/BotFather). Open the new bot in your own Telegram account and send it a message.
+2. Find the destination chat ID. For a newly created bot, run the following locally in PowerShell. The command prompts privately for the token and prints private chat IDs only. Identify yours before enabling delivery.
+
+   ```powershell
+   $botCredential = Get-Credential -UserName bot -Message 'Enter the Telegram bot token in the password field'
+   $token = $botCredential.GetNetworkCredential().Password
+   try {
+     $updates = Invoke-RestMethod -Method Post -Uri ("https://api.telegram.org/bot" + $token + "/getUpdates")
+     $updates.result.message.chat | Where-Object type -eq private | Select-Object -Unique id
+   } catch { Write-Host 'Could not read bot updates.' }
+   Remove-Variable token,botCredential
+   ```
+
+3. In a Supabase project you administer, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` under **Edge Functions → Secrets**. Keep the bot token there. Browser variables and the repository's tracked `.env` are public.
+4. From this directory, deploy with `supabase functions deploy telegram-note --project-ref YOUR_PROJECT_REF` using a logged-in Supabase CLI. The function accepts anonymous submissions and sends them only to the configured chat.
+5. Under **GitHub → Settings → Secrets and variables → Actions → Variables**, set `VITE_TELEGRAM_NOTE_URL` to the deployed public function URL, typically `https://YOUR_PROJECT_REF.supabase.co/functions/v1/telegram-note`. Run **Publish Kifayati Trip** in GitHub Actions to rebuild the site.
+6. Submit a note from the published page and verify receipt in your Telegram chat. Telegram-mode submissions go directly to the configured chat. The legacy server-hosted inbox continues to operate on deployments without the URL.
+
 Plan travel itineraries and estimate trip expenses.
 
 ## Development

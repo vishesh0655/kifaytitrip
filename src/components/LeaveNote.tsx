@@ -6,6 +6,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { noteSchema } from '@/lib/note-schema';
 import { submitNote } from '@/lib/notes.functions';
 
+export const telegramNoteUrl = import.meta.env.VITE_TELEGRAM_NOTE_URL;
+
 export function LeaveNote() {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
@@ -26,7 +28,22 @@ export function LeaveNote() {
     }
     setSending(true);
     try {
-      const result = await sendNote({ data: parsed.data });
+      let result;
+      if (telegramNoteUrl) {
+        const response = await fetch(telegramNoteUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(parsed.data),
+          signal: AbortSignal.timeout(18000),
+        });
+        result = await response.json();
+        if (!response.ok || result.saved !== true) {
+          setError(typeof result.message === 'string' ? result.message : 'Delivery could not be confirmed.');
+          return;
+        }
+      } else {
+        result = await sendNote({ data: parsed.data });
+      }
       if (!result.saved) {
         setError(result.message);
         return;
@@ -34,7 +51,7 @@ export function LeaveNote() {
       setConfirmation(result.message);
       setMessage('');
     } catch {
-      setError('Your note could not be saved. Please try again.');
+      setError('Delivery could not be confirmed. Your message is still here.');
     } finally {
       setSending(false);
     }
@@ -54,7 +71,7 @@ export function LeaveNote() {
       <DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border-2 border-foreground bg-card text-card-foreground">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl tracking-normal">leave us a note</DialogTitle>
-          <DialogDescription>A thought, a question, or a little travel feedback.</DialogDescription>
+          <DialogDescription>{telegramNoteUrl ? 'Send travel feedback to the Kifayati Trip team on Telegram.' : 'A thought, a question, or a little travel feedback.'}</DialogDescription>
         </DialogHeader>
         {confirmation ? (
           <div className="space-y-5" role="status">
