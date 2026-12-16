@@ -32,8 +32,8 @@ function Home() {
   const icons = [RouteIcon, Wallet, MessageCircle];
   async function shareSite() {
     try {
-      if (navigator.share) await navigator.share({ title: "Kifayati Trip", url: window.location.origin });
-      else { await navigator.clipboard.writeText(window.location.origin); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+      if (navigator.share) await navigator.share({ title: "Kifayati Trip", url: new URL(import.meta.env.BASE_URL, window.location.origin).href });
+      else { await navigator.clipboard.writeText(new URL(import.meta.env.BASE_URL, window.location.origin).href); setCopied(true); setTimeout(() => setCopied(false), 2000); }
     } catch { /* Cancelled share leaves the page unchanged. */ }
   }
   return (
