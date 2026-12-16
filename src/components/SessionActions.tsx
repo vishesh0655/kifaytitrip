@@ -9,14 +9,12 @@ export function SessionActions() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let active = true;
     void supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
       setEmail(data.session?.user.email ?? null);
-      setReady(true);
     });
     return () => {
       active = false;
@@ -28,12 +26,10 @@ export function SessionActions() {
     queryClient.clear();
     await supabase.auth.signOut();
     setEmail(null);
-    await navigate({ to: "/auth", replace: true });
+    await navigate({ to: "/", replace: true });
   }
 
-  if (!ready) return <span className={`${linkClass} invisible`}>Sign in</span>;
-
-  if (!email) return <Link to="/auth" className={linkClass}>Sign in</Link>;
+  if (!email) return null;
 
   return (
     <div className="flex items-center gap-4">

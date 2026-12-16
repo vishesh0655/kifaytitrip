@@ -24,15 +24,15 @@ export type Plan = {
 export const generatePlan = createServerFn({ method: "POST" })
   .inputValidator((d) => Input.parse(d))
   .handler(async ({ data }): Promise<{ plan: Plan | null; error: string | null }> => {
-    const key = process.env["LOVABLE_API_KEY"];
-    if (!key) return { plan: null, error: "Planner is not configured." };
+    const { AI_API_KEY: key, AI_CHAT_COMPLETIONS_URL: endpoint, AI_MODEL: model } = process.env;
+    if (!key || !endpoint || !model) return { plan: null, error: "Planner is not configured." };
     const prompt = `Plan a trip. The traveller selected a ${data.scope}: "${data.region}". Starting from: ${data.origin || "not specified"}. ${data.stopover ? `The traveller wants to include a stopover at "${data.stopover}" — work it into the route and itinerary (e.g. a midway stop or an extra day/night stay).` : ""} ${data.days} days, ${data.travelers} traveller(s), total budget ₹${data.budget} INR, style: ${data.style}.
 If a state or country was chosen, pick the best destinations within it for this budget and style. If a single place, pick the best spots within/near it. Give a realistic day-by-day itinerary and an expense breakdown in INR for the whole group (transport, stay, food, activities, local travel, misc). Keep total near budget.`;
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+        model,
         messages: [
           { role: "system", content: "You are Kifayati Trip, an expert Indian & world travel planner. Be specific and realistic." },
           { role: "user", content: prompt },

@@ -1,6 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { lovable } from "@/integrations/lovable/index";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -24,7 +23,7 @@ export const Route = createFileRoute("/auth/")({
 function SignIn() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"google" | "lovable" | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -36,20 +35,18 @@ function SignIn() {
     };
   }, [navigate]);
 
-  async function start(provider: "google" | "lovable") {
+  async function start() {
     setError(null);
-    setBusy(provider);
+    setBusy(true);
     rememberDestination("/notes");
-    const result = await lovable.auth.signInWithOAuth(provider, {
-      redirect_uri: `${window.location.origin}/auth/callback`,
+    const result = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
     });
     if (result.error) {
       setError(result.error.message || "Sign-in didn't finish. Please try again.");
-      setBusy(null);
-      return;
+      setBusy(false);
     }
-    if (result.redirected) return;
-    await navigate({ to: "/notes", replace: true });
   }
 
   return (
@@ -69,19 +66,11 @@ function SignIn() {
           <div className="mt-8 flex flex-col gap-3">
             <button
               type="button"
-              onClick={() => start("google")}
-              disabled={busy !== null}
+              onClick={start}
+              disabled={busy}
               className="btn-board w-full"
             >
-              {busy === "google" ? "Opening Google…" : "Continue with Google"}
-            </button>
-            <button
-              type="button"
-              onClick={() => start("lovable")}
-              disabled={busy !== null}
-              className="btn-ghost w-full justify-center"
-            >
-              {busy === "lovable" ? "Opening Lovable…" : "Continue with Lovable"}
+              {busy ? "Opening Google…" : "Continue with Google"}
             </button>
           </div>
 

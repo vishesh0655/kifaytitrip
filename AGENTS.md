@@ -1,18 +1,7 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
-<!-- LOVABLE:END -->
-
 - Mount the shared note dialog in the root layout so it is available on every page.
 - Store visitor notes through a validated public server function using the server-only privileged client; no visitor may read submissions.
 - Note reads go through the owner allowlist only: `public.note_owner_emails` plus the security-definer `is_note_owner()` (JWT email), enforced by both the RLS SELECT policy and `requireSupabaseAuth` on the inbox function — never widen note reads to anon or to any signed-in user.
-- Protected pages live under `src/routes/_authenticated/` behind the integration-managed gate, and sign-in uses Google or Lovable through the broker with a same-origin `/auth/callback`; keep the destination allowlisted so sign-in can never bounce off-site.
+- Protected pages live under `src/routes/_authenticated/` behind the integration-managed gate, and sign-in uses Google through Supabase with a same-origin `/auth/callback`; keep the destination allowlisted so sign-in can never bounce off-site.
 - Keep the note recipient in the shared note configuration; send owner notifications only after a sender domain is verified.
 - Localize presentation through the root LanguageProvider and shared dictionary; never load DOM-rewriting translation scripts because they conflict with React updates.
 - Keep welcome-page copy in the local language dictionary and pass quick-planning inputs through validated planner search parameters so navigation preserves the visitor's choices without login.
