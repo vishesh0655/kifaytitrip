@@ -75,7 +75,7 @@ function Planner() {
   const Err = ({ k }: { k: string }) => errors[k] ? <p className="mt-1 text-xs text-destructive">{errors[k]}</p> : null;
 
   return (
-    <main className="planner-page min-h-screen">
+    <main className="min-h-screen">
       <SiteHeader />
       <section className="mx-auto max-w-3xl px-5 pt-10 pb-14">
         {!result ? (
@@ -163,7 +163,7 @@ function Result({ input, plan, copied, onCopy, onShare, onEdit }: { input: TripI
             <span className="text-muted-foreground">Your budget {inr(input.budget)}</span>
           </div>
           <div className="mt-2 h-3 rounded-full bg-secondary overflow-hidden">
-            <div className={`budget-fill h-full rounded-full ${over ? "bg-destructive" : "bg-primary"}`} style={{ width: `${(ratio / 1.5) * 100}%` }} />
+            <div className={`h-full rounded-full transition-all duration-700 ${over ? "bg-destructive" : "bg-primary"}`} style={{ width: `${(ratio / 1.5) * 100}%` }} />
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Includes 12% contingency/local buffer · {over ? `${inr(plan.total - input.budget)} over budget` : `${inr(input.budget - plan.total)} under budget`}</p>
         </div>
