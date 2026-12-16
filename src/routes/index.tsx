@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useRef } from "react";
 import { ArrowRight, ArrowDown, Sparkles, MapPin, CalendarDays, Wallet, MessageCircle, Route as RouteIcon, Zap, Check, Share2, Compass } from "lucide-react";
 import { SiteHeader } from "@/components/SiteHeader";
+import { BackwaterPhoto } from "@/components/BackwaterPhoto";
 import { Button } from "@/components/ui/button";
 import { useWelcomeCopy } from "@/lib/language";
 import backwaters from "@/assets/india-backwaters.jpg";
@@ -40,7 +41,7 @@ function Home() {
     <main className="welcome-page min-h-screen">
       <SiteHeader />
       <section className="welcome-hero" aria-labelledby="welcome-title">
-        <img src={backwaters} width={1920} height={1024} alt="Traditional houseboat on Kerala's palm-lined Alleppey backwaters at sunset" className="hero-photo" fetchPriority="high" />
+        <BackwaterPhoto />
         <div className="hero-shade" />
         <div className="hero-inner mx-auto max-w-6xl px-6">
           <div className="welcome-enter max-w-2xl">
