@@ -10,6 +10,8 @@ import { readSelectedTier, readTripDraft, type TripDraft } from "@/lib/trip-draf
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SiteHeader } from "@/components/SiteHeader";
+import { AnimatedInr } from "@/components/AnimatedNumber";
+import { RouteTimeline } from "@/components/RouteTimeline";
 import { Disclaimer } from "@/components/Disclaimer";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -121,7 +123,7 @@ function ItineraryPage() {
                 ))}
                 <div className="flex justify-between p-4 bg-secondary">
                   <p className="font-display text-xl">{t.total}</p>
-                  <p className="font-display text-xl">{inr(plan.total)}</p>
+                  <p className="font-display text-xl"><AnimatedInr value={plan.total} /></p>
                 </div>
               </div>
               <p className="mt-3 text-sm text-muted-foreground">{t.perPerson}: {inr(plan.total / 2)}</p>
@@ -148,7 +150,7 @@ function ItineraryPage() {
             {features.itinerary && (
               <div>
                 <h3 className="section-title">{t.itinerary}</h3>
-                <ol className="grid gap-4">
+                <RouteTimeline>
                   {plan.itinerary.map((day, idx) => (
                     <motion.li
                       key={day.day}
@@ -167,7 +169,7 @@ function ItineraryPage() {
                       </div>
                     </motion.li>
                   ))}
-                </ol>
+                </RouteTimeline>
               </div>
             )}
             {(!features.pdf || !features.stays) && (

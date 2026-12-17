@@ -1,10 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowRight, Copy, Pencil, Share2, Check, Lock } from "lucide-react";
+import { ArrowRight, Copy, Pencil, Share2, Check, Lock, History } from "lucide-react";
 import { toast } from "sonner";
 import { UnlockCheckout } from "@/components/UnlockCheckout";
+import { AnimatedInr } from "@/components/AnimatedNumber";
+import { Magnetic } from "@/components/Magnetic";
+import { RouteTimeline } from "@/components/RouteTimeline";
+import { BudgetAdjusterAndSplit, PackingChecklist, RouteModeStrip } from "@/components/TripEnhancements";
 import { PDF_UPGRADE_PRICE, readUnlock, saveUnlock, UNLOCK_PRICES, type UnlockPlan } from "@/lib/trip-unlock";
+import { adjustPlanBudget, readRecentTrips, saveRecentTrip, type StayTier, type TransportMode } from "@/lib/trip-tools";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Disclaimer } from "@/components/Disclaimer";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -35,8 +40,28 @@ function Planner() {
   const [form, setForm] = useState({ scope: "place" as Scope, destination: search.destination, origin: "", stopover: "", days: String(search.days), travellers: "2", budget: "40000", style: "Comfort" as TravelStyle });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [result, setResult] = useState<{ input: TripInput; plan: MockPlan } | null>(null);
+  const [recentTrips, setRecentTrips] = useState<TripInput[]>([]);
   const [copied, setCopied] = useState(false);
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  useEffect(() => {
+    setRecentTrips(readRecentTrips());
+  }, []);
+
+  function loadRecent(trip: TripInput) {
+    setForm({
+      scope: trip.scope,
+      destination: trip.destination,
+      origin: trip.origin,
+      stopover: trip.stopover,
+      days: String(trip.days),
+      travellers: String(trip.travellers),
+      budget: String(trip.budget),
+      style: trip.style,
+    });
+    setResult({ input: trip, plan: buildMockPlan(trip) });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -50,6 +75,7 @@ function Planner() {
     setErrors(err);
     if (Object.keys(err).length) return;
     const input: TripInput = { ...form, destination: form.destination.trim().slice(0, 100), origin: form.origin.trim().slice(0, 100), stopover: form.stopover.trim().slice(0, 100), days, travellers, budget };
+    setRecentTrips(saveRecentTrip(input));
     setResult({ input, plan: buildMockPlan(input) });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -88,14 +114,41 @@ function Planner() {
             <span className="chip">Kifayati Trip 🙏</span>
             <h1 className="mt-6 font-display text-5xl md:text-6xl leading-[0.95]">Plan my yatra</h1>
             <p className="mt-4 text-muted-foreground text-lg">Route, day-wise plan and every rupee — instantly.</p>
-            <form noValidate onSubmit={submit} className="ticket mt-8 p-5 md:p-8 grid gap-5">
-              <div role="radiogroup" aria-label="Destination type" className="flex gap-2">
-                {(["place", "state", "country"] as Scope[]).map((s) => (
-                  <button key={s} type="button" role="radio" aria-checked={form.scope === s} onClick={() => set("scope", s)}
-                    className={`flex-1 rounded-full border px-4 py-2 text-sm font-medium capitalize transition-colors ${form.scope === s ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-secondary"}`}>
-                    {s}
+            {recentTrips.length > 0 && (
+              <div className="mt-6 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
+                  <History className="size-3.5 text-primary" /> Recent:
+                </span>
+                {recentTrips.map((trip, i) => (
+                  <button
+                    key={`${trip.destination}-${trip.origin}-${i}`}
+                    type="button"
+                    onClick={() => loadRecent(trip)}
+                    className="rounded-full border border-border bg-secondary px-3 py-1 text-xs font-medium hover:border-primary hover:text-primary transition-colors"
+                  >
+                    {trip.origin} → {trip.destination} ({trip.days}d)
                   </button>
                 ))}
+              </div>
+            )}
+            <form noValidate onSubmit={submit} className="ticket mt-8 p-5 md:p-8 grid gap-5">
+              <div role="radiogroup" aria-label="Destination type" className="flex gap-2">
+                {(["place", "state", "country"] as Scope[]).map((s) => {
+                  const active = form.scope === s;
+                  return (
+                    <button key={s} type="button" role="radio" aria-checked={active} onClick={() => set("scope", s)}
+                      className={`relative flex-1 rounded-full border px-4 py-2 text-sm font-medium capitalize transition-colors ${active ? "border-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+                      {active && (
+                        <motion.span
+                          layoutId="planner-scope-pill"
+                          transition={{ type: "spring", stiffness: 380, damping: 28 }}
+                          className="absolute inset-0 -z-10 rounded-full bg-primary"
+                        />
+                      )}
+                      {s}
+                    </button>
+                  );
+                })}
               </div>
               <div>
                 <label htmlFor="destination" className="field-label">{LABELS[form.scope]}</label>
@@ -136,7 +189,9 @@ function Planner() {
                   {TRAVEL_STYLES.map((s) => <option key={s}>{s}</option>)}
                 </select>
               </div>
-              <Button type="submit" className="btn-shine h-auto min-h-12 py-3 text-base">Plan my yatra <ArrowRight /></Button>
+              <Magnetic className="w-full">
+                <Button type="submit" className="btn-shine h-auto min-h-12 w-full py-3 text-base">Plan my yatra <ArrowRight /></Button>
+              </Magnetic>
             </form>
           </motion.div>
         ) : (
@@ -150,8 +205,11 @@ function Planner() {
 }
 
 function Result({ input, plan, copied, onCopy, onShare, onEdit }: { input: TripInput; plan: MockPlan; copied: boolean; onCopy: () => void; onShare: () => void; onEdit: () => void }) {
-  const ratio = Math.min(plan.total / input.budget, 1.5);
-  const over = plan.total > input.budget;
+  const [transport, setTransport] = useState<TransportMode>("train");
+  const [stay, setStay] = useState<StayTier>("hotel");
+  const adjusted = adjustPlanBudget(plan, transport, stay);
+  const ratio = Math.min(adjusted.total / input.budget, 1.5);
+  const over = adjusted.total > input.budget;
   return (
     <motion.div
       initial={{ opacity: 0, y: 18 }}
@@ -169,17 +227,28 @@ function Result({ input, plan, copied, onCopy, onShare, onEdit }: { input: TripI
         </div>
         <div className="mt-6">
           <div className="flex justify-between text-sm">
-            <span>Estimated <strong>{inr(plan.total)}</strong></span>
+            <span>Estimated <strong><AnimatedInr value={adjusted.total} /></strong></span>
             <span className="text-muted-foreground">Your budget {inr(input.budget)}</span>
           </div>
           <div className="mt-2 h-3 rounded-full bg-secondary overflow-hidden">
             <div className={`h-full rounded-full transition-all duration-700 ${over ? "bg-destructive" : "bg-primary"}`} style={{ width: `${(ratio / 1.5) * 100}%` }} />
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Includes 12% contingency/local buffer · {over ? `${inr(plan.total - input.budget)} over budget` : `${inr(input.budget - plan.total)} under budget`}</p>
+          <p className="mt-2 text-xs text-muted-foreground">Includes 12% contingency/local buffer · {over ? `${inr(adjusted.total - input.budget)} over budget` : `${inr(input.budget - adjusted.total)} under budget`}</p>
         </div>
       </div>
 
-      <Unlockable input={input} plan={plan} />
+      <RouteModeStrip input={input} />
+
+      <BudgetAdjusterAndSplit
+        input={input}
+        total={adjusted.total}
+        transport={transport}
+        stay={stay}
+        onTransportChange={setTransport}
+        onStayChange={setStay}
+      />
+
+      <Unlockable input={input} plan={{ ...plan, expenses: adjusted.expenses, total: adjusted.total }} />
 
 
       <div className="sticky bottom-4 z-10 ticket p-3 flex flex-wrap gap-2 bg-background/95 backdrop-blur">
@@ -281,7 +350,7 @@ function Unlockable({ input, plan }: { input: TripInput; plan: MockPlan }) {
       )}
 
       <div className={unlocked ? "grid gap-8" : "unlock-blur grid gap-8"} aria-hidden={!unlocked} inert={!unlocked || undefined}>
-        {rest.length > 0 && <ol className="grid gap-4">{rest.map((d) => <DayCard key={d.day} d={d} where={where} />)}</ol>}
+        {rest.length > 0 && <RouteTimeline>{rest.map((d) => <DayCard key={d.day} d={d} where={where} />)}</RouteTimeline>}
         <div>
           <h2 className="section-title">Local food spots</h2>
           <ul className="grid gap-3 sm:grid-cols-2">
@@ -299,11 +368,12 @@ function Unlockable({ input, plan }: { input: TripInput; plan: MockPlan }) {
             {plan.expenses.map((e) => (
               <div key={e.key} className="ticket p-4">
                 <p className="text-xs text-muted-foreground">{e.label}</p>
-                <p className="mt-1 font-display text-2xl">{inr(e.amount)}</p>
+                <p className="mt-1 font-display text-2xl"><AnimatedInr value={e.amount} /></p>
               </div>
             ))}
           </div>
         </div>
+        <PackingChecklist destination={where} />
       </div>
 
       {unlocked === "vip" && (

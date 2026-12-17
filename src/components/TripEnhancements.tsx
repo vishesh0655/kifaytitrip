@@ -1,0 +1,240 @@
+import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { Bus, Check, CheckSquare, Copy, ExternalLink, MapPin, Plane, Square, Train, Users } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { AnimatedInr } from "@/components/AnimatedNumber";
+import type { TripInput } from "@/lib/mock-plan";
+import {
+  buildGroupSplitMessage,
+  getPackingItems,
+  readPackedSet,
+  savePackedSet,
+  STAY_LABELS,
+  TRANSPORT_LABELS,
+  type StayTier,
+  type TransportMode,
+} from "@/lib/trip-tools";
+
+export function RouteModeStrip({ input }: { input: TripInput }) {
+  const stops = [input.origin.trim() || "Origin", input.stopover.trim(), input.destination.trim()].filter(Boolean);
+  const mapsRouteUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(input.origin || input.destination)}&destination=${encodeURIComponent(input.destination)}`;
+  const irctcUrl = "https://www.irctc.co.in/nget/train-search";
+  const redbusUrl = "https://www.redbus.in/";
+
+  return (
+    <div className="ticket liquid-glass p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Journey Route &amp; Transit</p>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <a href={mapsRouteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:border-primary hover:text-primary transition-colors">
+            Maps <ExternalLink className="size-3" />
+          </a>
+          <a href={irctcUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:border-primary hover:text-primary transition-colors">
+            IRCTC <ExternalLink className="size-3" />
+          </a>
+          <a href={redbusUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:border-primary hover:text-primary transition-colors">
+            RedBus <ExternalLink className="size-3" />
+          </a>
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 sm:gap-3">
+        {stops.map((stop, idx) => (
+          <div key={`${stop}-${idx}`} className="flex items-center gap-2 sm:gap-3">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-secondary px-3 py-1.5 text-sm font-semibold">
+              <MapPin className="size-3.5 text-primary" />
+              <span>{stop}</span>
+            </div>
+            {idx < stops.length - 1 && (
+              <motion.span
+                initial={{ scaleX: 0.4, opacity: 0.4 }}
+                animate={{ scaleX: 1, opacity: 1 }}
+                transition={{ duration: 0.5, delay: idx * 0.12 }}
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+              >
+                <span className="h-0.5 w-5 sm:w-8 rounded-full bg-primary/60" />
+                <span>→</span>
+              </motion.span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function BudgetAdjusterAndSplit({
+  input,
+  total,
+  transport,
+  stay,
+  onTransportChange,
+  onStayChange,
+}: {
+  input: TripInput;
+  total: number;
+  transport: TransportMode;
+  stay: StayTier;
+  onTransportChange: (t: TransportMode) => void;
+  onStayChange: (s: StayTier) => void;
+}) {
+  const [copiedSplit, setCopiedSplit] = useState(false);
+  const perPerson = Math.round(total / Math.max(1, input.travellers));
+
+  const transportIcons: Record<TransportMode, typeof Train> = {
+    train: Train,
+    bus: Bus,
+    flight: Plane,
+  };
+
+  async function copySplit() {
+    try {
+      await navigator.clipboard.writeText(buildGroupSplitMessage(input, total, transport, stay));
+      setCopiedSplit(true);
+      toast.success("Group split copied for WhatsApp!");
+      setTimeout(() => setCopiedSplit(false), 2000);
+    } catch {
+      toast.error("Could not copy to clipboard");
+    }
+  }
+
+  return (
+    <div className="ticket liquid-glass p-5 md:p-6 grid gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Live Budget &amp; Gang Split</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Adjust transport &amp; stay style to see your estimate recalculate live.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl border border-primary/40 bg-secondary px-4 py-2">
+          <Users className="size-4 text-primary" />
+          <div className="text-right">
+            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              Per person ({input.travellers})
+            </p>
+            <p className="font-display text-xl text-primary">
+              <AnimatedInr value={perPerson} />
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <p className="field-label">Transport Mode</p>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(TRANSPORT_LABELS) as TransportMode[]).map((mode) => {
+              const Icon = transportIcons[mode];
+              const active = transport === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onTransportChange(mode)}
+                  className={`relative inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active ? "border-primary text-primary-foreground" : "border-border hover:bg-secondary"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="transport-pill"
+                      transition={{ type: "spring", stiffness: 380, damping: 28 }}
+                      className="absolute inset-0 -z-10 rounded-full bg-primary"
+                    />
+                  )}
+                  <Icon className="size-3.5" />
+                  <span>{TRANSPORT_LABELS[mode]}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <p className="field-label">Stay Tier</p>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(STAY_LABELS) as StayTier[]).map((tier) => {
+              const active = stay === tier;
+              return (
+                <button
+                  key={tier}
+                  type="button"
+                  onClick={() => onStayChange(tier)}
+                  className={`relative inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active ? "border-primary text-primary-foreground" : "border-border hover:bg-secondary"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="stay-pill"
+                      transition={{ type: "spring", stiffness: 380, damping: 28 }}
+                      className="absolute inset-0 -z-10 rounded-full bg-primary"
+                    />
+                  )}
+                  <span>{STAY_LABELS[tier]}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <p className="text-sm">
+          Adjusted Total: <strong className="font-display text-lg"><AnimatedInr value={total} /></strong>
+        </p>
+        <Button type="button" size="sm" variant="outline" onClick={() => void copySplit()}>
+          {copiedSplit ? <Check className="size-4 text-primary" /> : <Copy className="size-4" />}
+          {copiedSplit ? "Split Copied!" : "Copy Gang Split"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function PackingChecklist({ destination }: { destination: string }) {
+  const items = getPackingItems(destination);
+  const [packed, setPacked] = useState<string[]>([]);
+
+  useEffect(() => {
+    setPacked(readPackedSet(destination));
+  }, [destination]);
+
+  function toggle(item: string) {
+    const next = packed.includes(item) ? packed.filter((x) => x !== item) : [...packed, item];
+    setPacked(next);
+    savePackedSet(destination, next);
+  }
+
+  return (
+    <div className="ticket p-5 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="section-title mb-0">Packing checklist</h2>
+        <span className="rounded-full bg-secondary px-3 py-1 text-xs font-mono">
+          {packed.length}/{items.length} packed
+        </span>
+      </div>
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+        {items.map((item) => {
+          const checked = packed.includes(item);
+          return (
+            <li key={item}>
+              <button
+                type="button"
+                onClick={() => toggle(item)}
+                className={`flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors ${
+                  checked ? "border-primary/50 bg-primary/10 text-muted-foreground line-through" : "border-border hover:bg-secondary"
+                }`}
+              >
+                {checked ? <CheckSquare className="size-4 shrink-0 text-primary" /> : <Square className="size-4 shrink-0 text-muted-foreground" />}
+                <span>{item}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

@@ -6,6 +6,7 @@ import { motion, useScroll, useSpring } from "motion/react";
 import { ArrowRight, ArrowDown, Sparkles, MapPin, CalendarDays, Wallet, MessageCircle, Route as RouteIcon, Zap, Check, Share2, Compass } from "lucide-react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { BackwaterPhoto } from "@/components/BackwaterPhoto";
+import { Magnetic } from "@/components/Magnetic";
 import { Button } from "@/components/ui/button";
 import { useWelcomeCopy } from "@/lib/language";
 import backwaters from "@/assets/india-backwaters.jpg";
@@ -68,6 +69,19 @@ function Home() {
         clearProps: "transform,opacity",
       });
 
+      // Scroll-scrubbed hero photo parallax
+      gsap.to(".hero-photo", {
+        yPercent: 14,
+        scale: 1.07,
+        ease: "none",
+        scrollTrigger: {
+          trigger: ".welcome-hero",
+          start: "top top",
+          end: "bottom top",
+          scrub: true,
+        },
+      });
+
       // Scroll-triggered feature cards
       gsap.from("[data-feature-card]", {
         opacity: 0,
@@ -123,7 +137,9 @@ function Home() {
             <h1 data-hero-stagger id="welcome-title" className="hero-title font-display">{c.title}<span>{c.titleEnd}</span></h1>
             <p data-hero-stagger className="hero-subtitle">{c.subtitle}</p>
             <div data-hero-stagger className="mt-7 flex flex-wrap items-center gap-3">
-              <Button asChild className="welcome-cta btn-shine h-12 px-6 text-sm"><Link to="/planner" search={{ destination: "", days: 5 }}>{c.start}<ArrowRight /></Link></Button>
+              <Magnetic>
+                <Button asChild className="welcome-cta btn-shine h-12 px-6 text-sm"><Link to="/planner" search={{ destination: "", days: 5 }}>{c.start}<ArrowRight /></Link></Button>
+              </Magnetic>
               <Button variant="ghost" className="hero-secondary h-12 px-4 rounded-full" onClick={() => popular.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>{c.explore}<ArrowDown /></Button>
             </div>
             <p data-hero-stagger className="hero-reassurance mt-5"><Check className="size-4 text-primary" /> {c.noLogin}</p>
@@ -142,7 +158,9 @@ function Home() {
         >
           <div className="quick-field"><MapPin className="size-5 text-welcome-teal" /><div className="min-w-0 flex-1"><label htmlFor="quick-destination">{c.where}</label><input id="quick-destination" required maxLength={100} value={destination} onChange={(e) => setDestination(e.target.value)} placeholder={c.placeholder} /></div></div>
           <div className="quick-field quick-days"><CalendarDays className="size-5 text-welcome-teal" /><div><label htmlFor="quick-days">{c.days}</label><select id="quick-days" value={days} onChange={(e) => setDays(e.target.value)}>{[3,4,5,7,10,14].map((n) => <option key={n} value={n}>{n} {c.nights}</option>)}</select></div></div>
-          <Button type="submit" className="welcome-cta btn-shine h-12 px-6"><Sparkles />{c.generate}<ArrowRight /></Button>
+          <Magnetic className="w-full md:w-auto">
+            <Button type="submit" className="welcome-cta btn-shine h-12 w-full px-6 md:w-auto"><Sparkles />{c.generate}<ArrowRight /></Button>
+          </Magnetic>
         </motion.form>
         <div className="quick-trust"><span><Zap className="size-4" />{c.free}</span><span><Check className="size-4" />{c.estimated}</span></div>
       </section>

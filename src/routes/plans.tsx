@@ -72,8 +72,16 @@ function ChoosePass() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.55, delay: 0.08 * index, ease: [0.16, 1, 0.3, 1] }}
                   whileHover={{ y: -5 }}
-                  className={`pz-card liquid-glass flex flex-col p-5 md:p-6 ${pass === "gang" ? "pz-premium" : ""} ${selected === pass ? "pz-selected" : ""}`}
+                  className={`pz-card liquid-glass relative flex flex-col p-5 md:p-6 ${pass === "gang" ? "pz-premium" : ""} ${selected === pass ? "pz-selected" : ""}`}
                 >
+                  {selected === pass && (
+                    <motion.span
+                      layoutId="plans-selected-ring"
+                      aria-hidden="true"
+                      transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                      className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-[var(--pz-amber)]"
+                    />
+                  )}
                   <span className="text-xs font-semibold pz-amber min-h-5">{t.badges[index]}</span>
                   <h2 className="mt-3 font-display text-2xl">{t.names[index]}</h2>
                   <p className="mt-3 flex items-baseline flex-wrap gap-2">
