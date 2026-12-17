@@ -6,7 +6,7 @@ export function SiteFooter() {
   const onPrivacy = pathname.startsWith("/privacy");
 
   return (
-    <footer className="ticket-stripe mt-4 border-t border-border">
+    <footer className="ticket-stripe mt-4 border-t border-border glass-shine">
       <div className="mx-auto max-w-5xl px-5 py-6 flex flex-wrap items-center justify-between gap-3">
         <span className="font-display text-lg">
           Kifayati <span className="text-primary">Trip</span>

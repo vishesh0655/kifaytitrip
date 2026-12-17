@@ -39,7 +39,8 @@ setInterval(() => requests.clear(), 60000);
 
 Deno.serve(async (request) => {
   const origin = request.headers.get("origin") ?? "";
-  if (origin !== "https://vishesh0655.github.io" && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
+  if (origin !== "https://vishesh0655.github.io" && origin !== "https://kifaytitrip.pages.dev" &&
+      !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
     return new Response(null, { status: 403 });
   const headers = {
     "Access-Control-Allow-Origin": origin,

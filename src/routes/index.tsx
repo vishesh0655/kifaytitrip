@@ -171,7 +171,7 @@ function Home() {
               data-feature-card
               whileHover={{ y: -5 }}
               transition={{ type: "spring", stiffness: 260, damping: 22 }}
-              className="welcome-feature liquid-glass rounded-2xl"
+              className="welcome-feature glass-shine rounded-2xl"
             >
               <div className={`feature-icon feature-icon-${i}`}><Icon className="size-6" /></div>
               <h3 className="mt-5 font-display text-xl">{c.featureTitles[i]}</h3>
@@ -188,7 +188,7 @@ function Home() {
                 data-circuit-card
                 whileHover={{ y: -6 }}
                 transition={{ type: "spring", stiffness: 260, damping: 22 }}
-                className="circuit-card group rounded-2xl"
+                className="circuit-card glass-shine group rounded-2xl"
                 key={trip.destination}
               >
                 <div className="circuit-image"><img src={trip.image} width={1024} height={768} loading="lazy" alt={c.circuitNames[i]} /><span><CalendarDays className="size-3.5" />{trip.days} {c.nights}</span></div>

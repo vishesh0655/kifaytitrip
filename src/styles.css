@@ -236,7 +236,7 @@ body { top: 0 !important; position: static !important; }
   --welcome-shadow: 0 15px 45px oklch(0.202 0.057 255 / .55);
   --welcome-glow: 0 6px 22px oklch(0.846 0.108 217 / .32);
 }
-.welcome-hero { position: relative; overflow: hidden; }
+.welcome-hero { position: relative; overflow: clip; }
 .hero-photo, .hero-shade { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hero-photo { object-fit: cover; object-position: center; }
 .hero-eyebrow { display: flex; gap: 9px; align-items: center; font-size: 11px; font-weight: 600; }
@@ -247,10 +247,10 @@ body { top: 0 !important; position: static !important; }
 .hero-secondary { color: var(--welcome-white); }
 .hero-secondary:hover { background: color-mix(in oklch, var(--welcome-white) 12%, transparent); color: var(--welcome-white); }
 .hero-reassurance { display: flex; gap: 8px; align-items: center; font-size: 11px; opacity: .85; }
-.hero-location { position: absolute; bottom: 65px; right: 24px; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; text-shadow: 0 2px 8px var(--welcome-ink); }
+.hero-location { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; text-shadow: 0 2px 8px var(--welcome-ink); }
 .hero-location p { margin-top: 3px; font-size: 11px; }
-.quick-section { position: relative; margin-top: -30px; z-index: 2; }
-.quick-bar { display: flex; align-items: center; gap: 20px; padding: 16px 18px 16px 25px; border-radius: 999px; background: var(--welcome-white); border: 1px solid var(--welcome-line); box-shadow: var(--welcome-shadow); }
+.quick-section { position: relative; margin-top: 0; z-index: 2; padding-top: 1.5rem; }
+.quick-bar { display: flex; align-items: center; gap: 20px; padding: 16px 18px 16px 25px; border-radius: 20px; background: var(--welcome-white); border: 1px solid var(--welcome-line); box-shadow: var(--welcome-shadow); flex-wrap: wrap; }
 .quick-field { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
 .quick-field label { display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px; }
 .quick-field input, .quick-field select { width: 100%; min-height: 27px; outline: none; background: transparent; font-size: 14px; color: var(--foreground); }
@@ -258,6 +258,8 @@ body { top: 0 !important; position: static !important; }
 .quick-field input::placeholder { color: var(--welcome-muted); }
 .quick-days { flex: 0 0 160px; padding-left: 22px; border-left: 1px solid var(--welcome-line); }
 .quick-bar > button { border-radius: 999px; }
+/* Magnetic wrapper inside quick-bar must not shrink or clip */
+.quick-bar > div { flex-shrink: 0; }
 .quick-trust { display: flex; flex-wrap: wrap; gap: 12px 30px; justify-content: center; padding-top: 18px; color: var(--welcome-muted); font-size: 11px; }
 .quick-trust span { display: flex; gap: 6px; align-items: center; }
 .quick-trust svg { color: var(--welcome-teal); flex-shrink: 0; }
@@ -323,11 +325,206 @@ body { top: 0 !important; position: static !important; }
 .unlock-success { background: var(--unlock-slate); color: var(--unlock-cyan); border: 1px solid var(--unlock-cyan); border-radius: 1rem; animation: unlock-pop .4s ease-out; }
 @keyframes unlock-pop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 
-/* MotionSites craft upgrades: easing tokens, liquid-glass rim, sweep-shine CTAs, 3D hero stage */
+/* ─────────────────────────────────────────────────────────────────────────────
+   LIQUID GLASS — macOS / iOS 26-style surfaces
+   Technique synthesised from:
+     • github.com/rizzytoday/liquid-glass   (MIT) – SVG displacement engine
+     • github.com/stormaref/LiquidGlassSkill (MIT) – token + tier model
+     • github.com/Tontoon7/liquidglass-tailwind (MIT) – Tailwind integration
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* Easing tokens (kept here so the glass hover / motion blocks can use them) */
 :root {
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+/* Glass design tokens — dark-only (the site palette is always dark) */
+:root {
+  /* Tint: near-colorless. Hue comes through from the ambient backdrop. */
+  --glass-tint-top:         rgba(255, 255, 255, 0.07);
+  --glass-tint-bottom:      rgba(179, 179, 179, 0.05);
+  --glass-tint-top-hover:   rgba(255, 255, 255, 0.13);
+  --glass-tint-bottom-hover:rgba(179, 179, 179, 0.10);
+
+  /* Rim: polished-edge inset highlights */
+  --glass-rim-top:          rgba(255, 255, 255, 0.52);
+  --glass-rim-hairline:     rgba(255, 255, 255, 0.10);
+  --glass-rim-bottom:       rgba(255, 255, 255, 0.05);
+
+  /* Outer edge + shadow */
+  --glass-border:           rgba(255, 255, 255, 0.09);
+  --glass-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.42),
+    0 4px 12px rgba(0, 0, 0, 0.26);
+
+  /* Menu / dropdown tier */
+  --glass-menu-surface:     #16161b;
+  --glass-menu-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.60),
+    0 4px 12px rgba(0, 0, 0, 0.38);
+
+  /* Modal frost + scrim */
+  --glass-modal-tint:       rgba(0, 0, 0, 0.32);
+  --glass-scrim:            rgba(0, 0, 0, 0.58);
+
+  /* Ambient mesh colours — tinted with the site's warm teal accent */
+  --glass-mesh-teal:        oklch(0.846 0.108 217 / 0.22);
+  --glass-mesh-blue:        oklch(0.51 0.145 239 / 0.28);
+  --glass-mesh-indigo:      rgba(99, 102, 241, 0.18);
+  --glass-mesh-corner-top:  rgba(79, 70, 229, 0.12);
+  --glass-mesh-corner-bot:  oklch(0.846 0.108 217 / 0.24);
+
+  /* Duration / easing shared by glass transitions */
+  --glass-duration:         200ms;
+  --glass-ease:             var(--ease-out-expo);
+
+  /* Radius scale — squircle-inspired */
+  --glass-r-sm:   12px;
+  --glass-r:      18px;
+  --glass-r-lg:   26px;
+  --glass-r-xl:   34px;
+  --glass-r-pill: 9999px;
+}
+
+/* Ambient backdrop mesh — apply to <body> or the outermost shell.
+   Glass panels have nothing to refract over a plain dark fill. */
+body {
+  background-image:
+    radial-gradient(40rem 32rem at 42% 36%, var(--glass-mesh-teal),   transparent 60%),
+    radial-gradient(36rem 28rem at 65% 55%, var(--glass-mesh-blue),   transparent 60%),
+    radial-gradient(50rem 38rem at 10% -8%, var(--glass-mesh-corner-top), transparent 58%),
+    radial-gradient(46rem 36rem at 92% 108%, var(--glass-mesh-corner-bot), transparent 58%);
+  background-attachment: fixed;
+}
+
+/* ── Panel tier ──────────────────────────────────────────────────────────── */
+/* Used on cards, ticket, feature tiles, circuit cards, notes.
+   The JS hook (useLiquidGlass) replaces backdrop-filter with
+   url(#liquid-glass-N) on Chromium; blur() fallback stays for Safari/FF. */
+.liquid-glass {
+  position: relative;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--glass-r);
+  background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0   var(--glass-rim-top),
+    inset 0 0 0 1px var(--glass-rim-hairline),
+    inset 0 -1px 0  var(--glass-rim-bottom);
+  /* Fallback: Chromium's url() filter overwrites this via the hook. */
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  transition:
+    transform       var(--glass-duration) var(--glass-ease),
+    box-shadow      var(--glass-duration) var(--glass-ease),
+    background      var(--glass-duration) var(--glass-ease),
+    border-color    var(--glass-duration) var(--glass-ease);
+}
+
+.liquid-glass:hover {
+  background: linear-gradient(180deg, var(--glass-tint-top-hover), var(--glass-tint-bottom-hover));
+  transform: translateY(-3px);
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.52),
+    0 6px 16px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0   var(--glass-rim-top),
+    inset 0 0 0 1px var(--glass-rim-hairline),
+    inset 0 -1px 0  var(--glass-rim-bottom),
+    0 0 28px -10px var(--glass-mesh-teal);
+  border-color: oklch(0.846 0.108 217 / 0.28);
+}
+
+/* ── Chip / badge tier ───────────────────────────────────────────────────── */
+/* Used for small tags, chips, breadcrumbs. No JS refraction (too small). */
+.liquid-glass-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.65rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--glass-r-pill);
+  background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+  box-shadow: inset 0 1px 0 var(--glass-rim-top);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+}
+
+/* ── Menu / popover tier ─────────────────────────────────────────────────── */
+/* Heavier blur, opaque tint so labels stay readable over arbitrary content. */
+.liquid-glass-menu {
+  background: color-mix(in srgb, var(--glass-menu-surface) 58%, transparent);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--glass-r);
+  box-shadow: var(--glass-menu-shadow), inset 0 1px 0 var(--glass-rim-top);
+  backdrop-filter: blur(26px) saturate(145%);
+  -webkit-backdrop-filter: blur(26px) saturate(145%);
+}
+
+/* ── Modal tier ──────────────────────────────────────────────────────────── */
+/* Add .liquid-glass--modal alongside .liquid-glass for dialogs / sheets. */
+.liquid-glass--modal {
+  border-radius: var(--glass-r-lg);
+  background:
+    linear-gradient(180deg, var(--glass-modal-tint), var(--glass-modal-tint)),
+    linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+}
+
+/* Scrim behind modals */
+.liquid-glass-scrim {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--glass-scrim);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+/* ── Specular shine sweep ────────────────────────────────────────────────── */
+/* Static top-left bevel glow — sits behind all content via z-index: -1. */
+.glass-shine {
+  position: relative;
+  isolation: isolate;
+}
+.glass-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    transparent 36%,
+    transparent 64%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  pointer-events: none;
+}
+
+/* ── Reduced-transparency fallback ──────────────────────────────────────── */
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass,
+  .liquid-glass-chip,
+  .liquid-glass-menu {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: oklch(0.22 0.065 254 / 0.97);
+    border-color: oklch(0.979 0.009 237 / 0.18);
+  }
+  .liquid-glass:hover { transform: none; }
+}
+
+/* ── No-backdrop-filter engine fallback ─────────────────────────────────── */
+@supports not (backdrop-filter: blur(1px)) {
+  .liquid-glass,
+  .liquid-glass-chip,
+  .liquid-glass-menu { background: oklch(0.22 0.065 254 / 0.97); }
+}
+
+/* MotionSites craft upgrades: easing tokens, liquid-glass rim, sweep-shine CTAs, 3D hero stage */
 
 .scroll-progress-bar {
   position: fixed;
@@ -415,55 +612,86 @@ body { top: 0 !important; position: static !important; }
   .scroll-progress-bar { display: none; }
 }
 
-/* Blue glass surfaces share a bright upper rim and a dark, readable base. */
+/* Glass surfaces — upgraded to full Liquid Glass system */
 @media screen {
   :root {
-    --pane: linear-gradient(128deg, oklch(.63 .12 238 / .18), transparent 65%), oklch(.25 .072 253 / .79);
-    --rim: oklch(.9 .06 221 / .29);
-    --depth: inset 0 1px 1px oklch(1 0 0 / .22), 0 18px 48px -22px oklch(.11 .05 253 / .9);
-    --frost: blur(22px) saturate(145%);
+    /* Legacy pane/rim tokens kept for any unstyled callers */
+    --pane: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+    --rim:  var(--glass-border);
+    --depth: var(--glass-shadow),
+             inset 0 1px 0   var(--glass-rim-top),
+             inset 0 0 0 1px var(--glass-rim-hairline),
+             inset 0 -1px 0  var(--glass-rim-bottom);
+    --frost: blur(20px) saturate(140%);
     --accent: oklch(.38 .1 248);
     --accent-foreground: var(--foreground);
     --input: oklch(.85 .08 230 / .33);
   }
-  body {
-    background-image: radial-gradient(ellipse at 0% 25%, oklch(.51 .145 239 / .43), transparent 52%),
-      radial-gradient(ellipse at 95% 75%, oklch(.51 .17 274 / .34), transparent 53%);
-    background-attachment: fixed;
+
+  /* ── Sticky nav / header stripe ──────────────────────────────────────── */
+  .ticket-stripe {
+    background: linear-gradient(180deg, oklch(0.202 0.057 255 / 0.72), oklch(0.202 0.057 255 / 0.60));
+    border: none;
+    border-bottom: 1px solid var(--glass-border);
+    box-shadow:
+      0 1px 0 var(--glass-rim-hairline),
+      0 8px 32px rgba(0,0,0,0.28);
+    backdrop-filter: blur(28px) saturate(160%);
+    -webkit-backdrop-filter: blur(28px) saturate(160%);
+    top: 0;
+    width: 100%;
+    margin: 0;
+    border-radius: 0;
   }
+
+  /* ── Hero location badge + note trigger + dialogs ──────────────────── */
+  .hero-location, .note-trigger, [role="dialog"] {
+    background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+    color: var(--foreground);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--depth);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+  }
+
+  /* Sticky ticket (floating aside) */
+  .ticket.sticky {
+    position: sticky;
+    background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--depth);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+  }
+
   main:not(.welcome-page) {
     background: linear-gradient(oklch(.19 .06 256 / .58), oklch(.19 .06 256 / .96) 500px, var(--background) 700px),
       url("./assets/himalayas.jpg") center top / max(100%, 1100px) auto no-repeat;
   }
-  .ticket-stripe, .quick-bar, .hero-location, .note-trigger, [role="dialog"], .ticket.sticky {
-    background: var(--pane);
-    color: var(--foreground);
-    border: 1px solid var(--rim);
-    box-shadow: var(--depth);
-    -webkit-backdrop-filter: var(--frost);
-    backdrop-filter: var(--frost);
-  }
-  .ticket-stripe {
-    top: 14px;
-    width: min(1160px, 94%);
-    margin: 0 auto;
-    border-radius: 26px;
-  }
+
   .site-header-inner { max-width: none; padding: 12px 20px; }
   .site-brand { display: flex; align-items: center; gap: .25rem; letter-spacing: -.04em; }
   .site-brand svg { margin-right: .32rem; width: 32px; height: 32px; color: var(--primary); }
+
+  /* Header pill controls — glass chips */
   .language-control, .header-actions a:last-child, .hero-secondary, .chip, .day-badge {
-    border: 1px solid var(--rim);
-    background: oklch(.85 .06 232 / .1);
+    border: 1px solid var(--glass-border);
+    background: linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.05));
+    box-shadow: inset 0 1px 0 var(--glass-rim-top);
+    backdrop-filter: blur(14px) saturate(130%);
+    -webkit-backdrop-filter: blur(14px) saturate(130%);
     border-radius: 999px;
     padding: .5rem 1rem;
   }
   .language-control { padding: .25rem .8rem; }
   .language-select { background: transparent; }
   select option { background: var(--background); color: var(--foreground); }
-  .header-actions a:last-child:hover, .hero-secondary:hover, .note-trigger:hover { background: oklch(.42 .11 248); }
-  .welcome-hero { margin-top: -66px; }
-  .hero-inner { position: relative; padding-block: clamp(150px, 19vh, 210px) 118px; }
+  .header-actions a:last-child:hover, .hero-secondary:hover, .note-trigger:hover {
+    background: linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0.08));
+  }
+
+  .welcome-hero { margin-top: -64px; }
+  .hero-inner { position: relative; padding-block: clamp(140px, 20vh, 200px) 56px; }
   .hero-shade {
     background: linear-gradient(90deg, oklch(.17 .06 254 / .94), oklch(.23 .08 249 / .66) 43%, transparent 82%),
       linear-gradient(0deg, var(--background), transparent 30%, oklch(.32 .1 244 / .12) 68%, oklch(.22 .07 255 / .48));
@@ -486,65 +714,129 @@ body { top: 0 !important; position: static !important; }
     letter-spacing: -.025em;
     margin-top: .55em;
   }
-  .hero-location { bottom: 104px; border-radius: 18px; }
+  .hero-location { border-radius: 20px; }
+  @media (min-width: 901px) {
+    .hero-inner {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) fit-content(16rem);
+      column-gap: 2rem;
+      align-items: end;
+    }
+    .hero-location { margin-bottom: 3rem; }
+  }
   .hero-subtitle { font-size: 1rem; text-shadow: 0 1px 6px var(--background); }
+
+  /* ── Primary CTAs — teal gradient pill, specular rim ───────────────── */
   .welcome-cta, .btn-board, .pz-continue-button, .unlock-cta, button.bg-primary:not(.note-trigger) {
     color: var(--primary-foreground);
     background: linear-gradient(115deg, oklch(.91 .09 203), oklch(.78 .115 238));
     border: 1px solid oklch(.97 .02 223 / .55);
-    box-shadow: inset 0 1px 2px oklch(1 0 0 / .65), 0 7px 24px oklch(.6 .17 239 / .25);
+    box-shadow:
+      inset 0 1px 2px oklch(1 0 0 / .65),
+      0 7px 24px oklch(.6 .17 239 / .25),
+      0 0 0 1px oklch(.84 .108 217 / .3);
     border-radius: 999px;
     font-weight: 700;
   }
   .note-trigger { border-radius: 999px; }
-  .quick-section { margin-top: -61px; }
-  .quick-bar { border-radius: 26px; padding: 22px 24px; }
+
+  /* ── Quick-search bar — full glass panel ───────────────────────────── */
+  .quick-section { margin-top: 0; padding-top: 1.5rem; }
+  .quick-bar {
+    border-radius: 28px;
+    padding: 22px 24px;
+    flex-wrap: wrap;
+    background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--depth);
+    backdrop-filter: blur(28px) saturate(150%);
+    -webkit-backdrop-filter: blur(28px) saturate(150%);
+  }
   .quick-field label { color: var(--primary); font-size: .8rem; }
   .quick-field input, .quick-field select { font-size: 1rem; }
-  .quick-days { border-color: var(--rim); }
+  .quick-days { border-color: var(--glass-border); }
   .quick-trust, .hero-reassurance { font-size: .8rem; }
+
+  /* ── Cards / ticket / pass / circuit / feature / notes — glass panels ── */
   .ticket, .pz-card, .unlock-bar, .unlock-success, .circuit-card, .welcome-feature, .note-item {
     position: relative;
-    background: linear-gradient(145deg, oklch(.36 .088 246 / .91), oklch(.235 .074 258 / .95));
-    border: 1px solid var(--rim);
-    border-radius: 22px;
+    /* Tinted glass base — slightly blue-shifted to match site palette */
+    background: linear-gradient(145deg, oklch(.31 .082 246 / .82), oklch(.22 .068 258 / .88));
+    border: 1px solid var(--glass-border);
+    border-radius: 24px;
     box-shadow: var(--depth);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    /* Specular top rim baked in */
+    box-shadow:
+      var(--glass-shadow),
+      inset 0 1.5px 0 var(--glass-rim-top),
+      inset 0 0 0 1px var(--glass-rim-hairline),
+      inset 0 -1px 0  var(--glass-rim-bottom);
   }
-  .ticket.sticky { position: sticky; }
+  /* Hover lift — same as .liquid-glass:hover */
+  .ticket:hover, .pz-card:hover, .circuit-card:hover, .welcome-feature:hover {
+    transform: translateY(-3px);
+    border-color: oklch(0.846 0.108 217 / 0.28);
+    box-shadow:
+      0 24px 56px rgba(0, 0, 0, 0.52),
+      0 6px 16px rgba(0, 0, 0, 0.32),
+      inset 0 1.5px 0 var(--glass-rim-top),
+      inset 0 0 0 1px var(--glass-rim-hairline),
+      inset 0 -1px 0  var(--glass-rim-bottom),
+      0 0 28px -10px var(--glass-mesh-teal);
+  }
+
   button:has(> .-z-10) { isolation: isolate; }
   .ticket-stripe:not(header) { margin-block: 1.5rem; }
-  .pz-card.pz-selected, .unlock-plan-hot { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+  .pz-card.pz-selected, .unlock-plan-hot { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary), var(--glass-shadow); }
   .pass-zone, .welcome-circuits { background: oklch(.24 .07 251 / .45); }
   .feature-icon { border-radius: 14px; }
+
+  /* ── Form fields — glass input tier ────────────────────────────────── */
   .field, .unlock-input {
-    background: oklch(.17 .048 252 / .65);
-    border: 1px solid var(--input);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--glass-border);
     border-radius: 14px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
   }
-  .field:focus, .unlock-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px oklch(.81 .11 220 / .2); }
+  .field:focus, .unlock-input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px oklch(.81 .11 220 / .2);
+  }
   .field-label { color: var(--foreground); letter-spacing: .085em; }
-  main > article section { border-top: 1px solid var(--rim); padding-top: 1.6rem; }
+  main > article section { border-top: 1px solid var(--glass-border); padding-top: 1.6rem; }
   main > article p, main > article li { line-height: 1.85; }
   .unlock-zone { --unlock-slate: var(--background); --unlock-slate-2: oklch(.3 .08 248); }
-  [role="dialog"] { border-radius: 24px; background-color: oklch(.2 .06 256 / .94); }
+
+  /* ── Dialogs ─────────────────────────────────────────────────────────── */
+  [role="dialog"] {
+    border-radius: 26px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.06));
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--depth);
+    backdrop-filter: blur(32px) saturate(155%);
+    -webkit-backdrop-filter: blur(32px) saturate(155%);
+  }
   @media (max-width: 900px) {
     .hero-location { display: none; }
     .hero-shade { background: linear-gradient(100deg, oklch(.17 .065 250 / .93), oklch(.23 .09 251 / .55)), linear-gradient(transparent 80%,var(--background)); }
     .hero-title { font-size: clamp(2.85rem, 10vw, 4.5rem); }
-    .hero-inner { padding-block: 125px 104px; }
+    .hero-inner { padding-block: 110px 56px; }
     .quick-bar { padding: 18px; }
     main:not(.welcome-page) { background-size: 100% 720px, auto 700px; background-repeat: no-repeat; }
   }
   @media (max-width: 639px) {
-    .ticket-stripe { top: 7px; border-radius: 22px; }
+    .ticket-stripe { top: 0; border-radius: 0; }
     .site-header-inner { padding: 9px 13px; }
     .site-brand { font-size: 1.12rem; }
     .site-brand svg { width: 22px; height: 22px; }
     .language-control { padding: 1px 7px; }
     .header-actions { justify-content: space-between; }
     .header-actions a:last-child { padding: 5px 12px; }
-    .welcome-hero { margin-top: -96px; }
-    .hero-inner { padding-top: 140px; }
+    .welcome-hero { margin-top: -64px; }
+    .hero-inner { padding-top: 112px; }
     .hero-eyebrow { letter-spacing: .08em; }
     .hero-subtitle { font-size: .93rem; }
     .quick-trust { font-size: .72rem; }
