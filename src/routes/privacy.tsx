@@ -41,7 +41,7 @@ const sections: {
     points: [
       {
         head: "Trip Input Preferences",
-        body: "Unregistered search criteria entered by you, including origin city, travel destination, planned travel duration, group size, budget tier (e.g., Backpacker, Comfort, Luxury), and travel focus (adventure, cultural, scenic). This information is non-identifying and used exclusively to calculate itineraries.",
+        body: "When you generate a plan or reopen a recent trip, we send your origin, destination, stopover, trip length, group size, budget, travel style and language through Supabase to Google Gemini for itinerary suggestions and cost estimates. Your browser saves recent trip inputs locally.",
       },
       {
         head: "Technical & Device Telemetry",

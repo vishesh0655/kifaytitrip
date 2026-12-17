@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { noteSchema } from '@/lib/note-schema';
 import { submitNote } from '@/lib/notes.functions';
 
-export const telegramNoteUrl = import.meta.env.VITE_TELEGRAM_NOTE_URL;
+export const telegramNoteUrl = import.meta.env['VITE_TELEGRAM_NOTE_URL'];
 
 export function LeaveNote() {
   const [open, setOpen] = useState(false);

@@ -45,6 +45,8 @@ const SLOTS: [string, string, string][] = [
 ];
 
 export type MockPlan = {
+  summary?: string;
+  food?: string[];
   route: string[];
   expenses: { key: string; label: string; amount: number }[];
   base: number;

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowRight, Copy, Pencil, Share2, Check, Lock, History } from "lucide-react";
+import { Copy, Pencil, Share2, Check, Lock, History } from "lucide-react";
 import { toast } from "sonner";
 import { UnlockCheckout } from "@/components/UnlockCheckout";
 import { AnimatedInr } from "@/components/AnimatedNumber";
@@ -16,6 +16,8 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { Button } from "@/components/ui/button";
 import { buildMockPlan, TRAVEL_STYLES, whatsappSummary, type MockPlan, type Scope, type TravelStyle, type TripInput } from "@/lib/mock-plan";
 import { plannerSearch } from "@/lib/planner-search";
+import { generateGeminiPlan } from "@/lib/gemini";
+import { plannerCopy, useLanguage } from "@/lib/language";
 
 export const Route = createFileRoute("/planner")({
   validateSearch: plannerSearch,
@@ -36,6 +38,8 @@ const inr = (v: number) => "₹" + Math.round(v).toLocaleString("en-IN");
 const LABELS: Record<Scope, string> = { place: "Destination City/Place", state: "State", country: "Country" };
 
 function Planner() {
+  const { language, t } = useLanguage();
+  const [generating, setGenerating] = useState(false);
   const search = Route.useSearch();
   const [form, setForm] = useState({ scope: "place" as Scope, destination: search.destination, origin: "", stopover: "", days: String(search.days), travellers: "2", budget: "40000", style: "Comfort" as TravelStyle });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -59,8 +63,22 @@ function Planner() {
       budget: String(trip.budget),
       style: trip.style,
     });
-    setResult({ input: trip, plan: buildMockPlan(trip) });
+    void generate(trip);
+  }
+
+  async function generate(input: TripInput) {
+    if (generating) return;
+    setGenerating(true);
+    setCopied(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
+    try {
+      const plan = await generateGeminiPlan(input, language);
+      setResult({ input, plan });
+    } catch {
+      setResult({ input, plan: buildMockPlan(input) });
+    } finally {
+      setGenerating(false);
+    }
   }
 
   function submit(e: React.FormEvent) {
@@ -76,8 +94,7 @@ function Planner() {
     if (Object.keys(err).length) return;
     const input: TripInput = { ...form, destination: form.destination.trim().slice(0, 100), origin: form.origin.trim().slice(0, 100), stopover: form.stopover.trim().slice(0, 100), days, travellers, budget };
     setRecentTrips(saveRecentTrip(input));
-    setResult({ input, plan: buildMockPlan(input) });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    void generate(input);
   }
 
   async function copy() {
@@ -105,7 +122,12 @@ function Planner() {
     <main className="min-h-screen">
       <SiteHeader />
       <section className="mx-auto max-w-3xl px-5 pt-10 pb-14">
-        {!result ? (
+        {generating ? (
+          <div role="status" className="ticket p-8 text-center">
+            <p className="font-display text-2xl">{t.loading}</p>
+            <p className="mt-3 text-muted-foreground">{plannerCopy[language].intro}</p>
+          </div>
+        ) : !result ? (
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
@@ -113,7 +135,7 @@ function Planner() {
           >
             <span className="chip">Kifayati Trip 🙏</span>
             <h1 className="mt-6 font-display text-5xl md:text-6xl leading-[0.95]">Plan my yatra</h1>
-            <p className="mt-4 text-muted-foreground text-lg">Route, day-wise plan and every rupee — instantly.</p>
+            <p className="mt-4 text-muted-foreground text-lg">{plannerCopy[language].intro}</p>
             {recentTrips.length > 0 && (
               <div className="mt-6 flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
@@ -190,7 +212,7 @@ function Planner() {
                 </select>
               </div>
               <Magnetic className="w-full">
-                <Button type="submit" className="btn-shine h-auto min-h-12 w-full py-3 text-base">Plan my yatra <ArrowRight /></Button>
+                <Button type="submit" className="btn-shine h-auto min-h-12 w-full py-3 text-base">{t.generate}</Button>
               </Magnetic>
             </form>
           </motion.div>
@@ -205,6 +227,7 @@ function Planner() {
 }
 
 function Result({ input, plan, copied, onCopy, onShare, onEdit }: { input: TripInput; plan: MockPlan; copied: boolean; onCopy: () => void; onShare: () => void; onEdit: () => void }) {
+  const { language } = useLanguage();
   const [transport, setTransport] = useState<TransportMode>("train");
   const [stay, setStay] = useState<StayTier>("hotel");
   const adjusted = adjustPlanBudget(plan, transport, stay);
@@ -218,7 +241,8 @@ function Result({ input, plan, copied, onCopy, onShare, onEdit }: { input: TripI
       className="grid gap-8"
     >
       <div className="ticket p-5 md:p-7">
-        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Your route</p>
+        <p role="status" className="text-sm text-primary">{plan.summary ? plannerCopy[language].generated : plannerCopy[language].offline}</p>
+        {plan.summary && <p className="mt-3 text-sm leading-relaxed">{plan.summary}</p>}
         <h1 className="mt-2 font-display text-3xl md:text-4xl leading-tight">{plan.route.join(" → ")}</h1>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
           {[`${input.days} Days`, `${input.travellers} Travellers`, input.style].map((b) => (
@@ -299,7 +323,7 @@ function printPdf(input: TripInput, plan: MockPlan) {
 <h1>${esc(plan.route.join(" → "))}</h1><p>${input.days} days · ${input.travellers} travellers · ${esc(input.style)}</p>
 <h2>Travel costs</h2><table>${plan.expenses.map((e) => `<tr><td>${esc(e.label)}</td><td>${inr(e.amount)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td><b>${inr(plan.total)}</b></td></tr></table>
 <h2>Itinerary</h2>${plan.dayList.map((d) => `<div class="day"><b>Day ${d.day}: ${esc(d.title)}</b><br>Morning: ${esc(d.morning)}<br>Afternoon: ${esc(d.afternoon)}<br>Evening: ${esc(d.evening)}<br>~${inr(d.spend)}/day · <a href="${mapLink(where)}">Map</a></div>`).join("")}
-<h2>Local food spots</h2><ul>${FOOD.map((f) => `<li>${esc(f)} – <a href="${mapLink(`${f} ${where}`)}">Map</a></li>`).join("")}</ul>
+<h2>Local food spots</h2><ul>${(plan.food ?? FOOD).map((f) => `<li>${esc(f)} – <a href="${mapLink(`${f} ${where}`)}">Map</a></li>`).join("")}</ul>
 <script>window.onload=()=>window.print()</script></body></html>`;
   const w = window.open("", "_blank");
   if (!w) return;
@@ -354,7 +378,7 @@ function Unlockable({ input, plan }: { input: TripInput; plan: MockPlan }) {
         <div>
           <h2 className="section-title">Local food spots</h2>
           <ul className="grid gap-3 sm:grid-cols-2">
-            {FOOD.map((f) => (
+            {(plan.food ?? FOOD).map((f) => (
               <li key={f} className="ticket p-4 text-sm flex justify-between gap-3">
                 <span>🍛 {f}</span>
                 <a className="unlock-link shrink-0 underline" href={mapLink(`${f} ${where}`)} target="_blank" rel="noopener noreferrer">Map</a>

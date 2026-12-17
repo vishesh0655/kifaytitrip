@@ -1,0 +1,57 @@
+import { z } from "zod";
+import type { Language } from "./language";
+import { CONTINGENCY_RATE, type TripInput } from "./mock-plan";
+
+const endpoint = "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/gemini-plan";
+const text = z.string().trim().min(1).max(2000);
+const cost = z.number().int().min(0).max(100000000);
+const responseSchema = z.object({
+  summary: text,
+  costs: z.object({ stays: cost, transport: cost, food: cost, activities: cost }),
+  spots: z.array(z.object({ name: text, why: text, bestTime: text })).length(3),
+  food: z.array(text).min(3).max(4),
+  days: z.array(z.object({
+    title: text, morning: text, afternoon: text, evening: text, stay: text, tip: text,
+  })),
+});
+
+export async function generateGeminiPlan(input: TripInput, language: Language) {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...input, language }),
+    signal: AbortSignal.timeout(72000),
+  });
+  if (!response.ok) throw new Error("Gemini unavailable");
+  const result = responseSchema.parse(await response.json());
+  const { stays, transport, food, activities } = result.costs;
+  const base = stays + transport + food + activities;
+  if (!base || result.days.length !== input.days) throw new Error("Incomplete trip plan");
+  const buffer = Math.round(base * CONTINGENCY_RATE);
+  const total = base + buffer;
+  const perDay = Math.round(total / input.days);
+  return {
+    summary: result.summary,
+    spots: result.spots,
+    food: result.food,
+    route: [input.origin, input.stopover, input.destination].filter(Boolean),
+    expenses: [
+      { key: "stays", label: "Stays / Accommodation", amount: stays },
+      { key: "transport", label: "Travel & local transport", amount: transport },
+      { key: "food", label: "Food & Dining", amount: food },
+      { key: "activities", label: "Activities & Entry Tickets", amount: activities },
+      { key: "buffer", label: "Emergency Buffer", amount: buffer },
+    ],
+    base, buffer, total, perDay,
+    dayList: result.days.map((day, index) => ({ ...day, day: index + 1, spend: perDay })),
+  };
+}
+
+export type Plan = {
+  summary: string;
+  bestDestinations: { name: string; why: string; bestTime: string }[];
+  itinerary: { day: number; title: string; activities: string[]; stay: string }[];
+  expenses: { category: string; amount: number; note: string }[];
+  total: number;
+  tips: string[];
+};

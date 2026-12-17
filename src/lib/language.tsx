@@ -3,6 +3,23 @@ import { clearTranslateCookies } from "./english-only";
 import { welcomeCopy } from "./welcome-copy";
 
 export type Language = "hinglish" | "en" | "hi";
+export const plannerCopy = {
+  en: {
+    intro: "Gemini uses your trip details to suggest a daily itinerary and estimate group costs.",
+    offline: "Gemini is unavailable. This is a sample itinerary with offline estimates.",
+    generated: "Planned with Gemini",
+  },
+  hinglish: {
+    intro: "Gemini aapki trip details se daily itinerary aur group ka budget estimate banata hai.",
+    offline: "Gemini abhi available nahi hai. Yeh sample plan aur offline estimates hain.",
+    generated: "Gemini se banaya gaya plan",
+  },
+  hi: {
+    intro: "Gemini आपकी यात्रा की जानकारी से हर दिन की योजना और समूह के खर्च का अनुमान बनाता है।",
+    offline: "Gemini अभी उपलब्ध नहीं है। यह उदाहरण यात्रा योजना और ऑफ़लाइन खर्च का अनुमान है।",
+    generated: "Gemini से बनी योजना",
+  },
+};
 const hinglish = {
   choose: "Choose Your Pass", headline: "Trip Plan Karo, Tension Nahi 🎒", subtitle: "Broke student ho ya solo explorer, select the pass that fits your style.",
   names: ["Free", "Solo Hustler", "The Gang Pass"], badges: ["Quick Reality Check", "Pakka Plan", "POPULAR · PAISA VASOOL"],

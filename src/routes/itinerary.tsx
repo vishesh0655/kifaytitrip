@@ -1,9 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { generateGeminiPlan, type Plan } from "@/lib/gemini";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { LockKeyhole, Printer, Share2, CreditCard } from "lucide-react";
-import { generatePlan, type Plan } from "@/lib/planner.functions";
 import { useLanguage } from "@/lib/language";
 import { PASS_PRICES, passFeatures, type SelectedPlan } from "@/lib/trip-passes";
 import { readSelectedTier, readTripDraft, type TripDraft } from "@/lib/trip-draft";
@@ -34,9 +33,8 @@ const inr = (value: number) => "₹" + Math.round(value).toLocaleString("en-IN")
 const passes: SelectedPlan[] = ["free", "solo", "gang"];
 
 function ItineraryPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const navigate = useNavigate();
-  const run = useServerFn(generatePlan);
   const started = useRef(false);
   const [draft, setDraft] = useState<TripDraft | null>(null);
   const [tier, setTier] = useState<SelectedPlan>("free");
@@ -53,9 +51,20 @@ function ItineraryPage() {
     setError(null);
     setPlan(null);
     try {
-      const result = await run({ data: { scope: "place", region: d.region, origin: "", stopover: "", days: d.days, travelers: 2, budget: d.budget, style: "Comfort" } });
-      setPlan(result.plan);
-      setError(result.error);
+      const result = await generateGeminiPlan({
+        scope: "place", destination: d.region, origin: "", stopover: "",
+        days: d.days, travellers: 2, budget: d.budget, style: "Comfort",
+      }, language);
+      setPlan({
+        summary: result.summary,
+        bestDestinations: result.spots,
+        itinerary: result.dayList.map(({ day, title, morning, afternoon, evening, stay }) => ({
+          day, title, activities: [morning, afternoon, evening], stay,
+        })),
+        expenses: result.expenses.map(({ label, amount }) => ({ category: label, amount, note: "" })),
+        total: result.total,
+        tips: result.dayList.map((day) => day.tip),
+      });
     } catch {
       setError(t.error);
     } finally {

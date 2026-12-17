@@ -51,7 +51,7 @@ export function BackwaterPhoto() {
         frame = requestAnimationFrame(paint);
     }
     const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
+      visible = entry?.isIntersecting ?? false;
       update();
     });
     observer.observe(canvas);
