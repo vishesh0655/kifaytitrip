@@ -89,7 +89,7 @@ function ItineraryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const features = passFeatures(tier, checkoutConfirmed);
+  const features = passFeatures(tier, checkoutConfirmed && !!plan?.itinerary.length);
   const passName = t.names[passes.indexOf(tier)];
   const summary = plan && draft ? `${draft.region}: ${draft.days} days\n${plan.summary}\nTotal estimate: ${inr(plan.total)}\n${plan.itinerary.map((day) => `Day ${day.day}: ${day.title}`).join("\n")}` : "";
 

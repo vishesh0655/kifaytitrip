@@ -8,7 +8,7 @@ import { AnimatedInr } from "@/components/AnimatedNumber";
 import { Magnetic } from "@/components/Magnetic";
 import { RouteTimeline } from "@/components/RouteTimeline";
 import { BudgetAdjusterAndSplit, PackingChecklist, RouteModeStrip } from "@/components/TripEnhancements";
-import { PDF_UPGRADE_PRICE, readUnlock, saveUnlock, UNLOCK_PRICES, type UnlockPlan } from "@/lib/trip-unlock";
+import { PDF_UPGRADE_PRICE, type Grant, UNLOCK_PRICES, type UnlockPlan } from "@/lib/trip-unlock";
 import { adjustPlanBudget, readRecentTrips, saveRecentTrip, type StayTier, type TransportMode } from "@/lib/trip-tools";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -219,11 +219,17 @@ function Planner() {
   );
 }
 
-function Result({ input, plan, onEdit }: { input: TripInput; plan: MockPlan; onEdit: () => void }) {
+function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: MockPlan; onEdit: () => void }) {
   const { language } = useLanguage();
   const [transport, setTransport] = useState<TransportMode>("train");
   const [stay, setStay] = useState<StayTier>("hotel");
-  const adjusted = adjustPlanBudget(plan, transport, stay);
+  const [paid, setPaid] = useState<{ grant: Grant; plan: MockPlan } | null>(null);
+  const plan = paid?.plan ?? preview;
+  const adjusted = paid ? adjustPlanBudget(plan, transport, stay) : preview;
+  async function unlock(grant: Grant) {
+    const full = paid?.plan ?? await generateGeminiPlan(input, language, grant);
+    setPaid({ grant, plan: full });
+  }
   const ratio = Math.min(adjusted.total / input.budget, 1.5);
   const over = adjusted.total > input.budget;
   return (
@@ -234,7 +240,7 @@ function Result({ input, plan, onEdit }: { input: TripInput; plan: MockPlan; onE
       className="grid gap-8"
     >
       <div className="ticket p-5 md:p-7">
-        <p role="status" className="text-sm text-primary">{plan.summary ? plannerCopy[language].generated : plannerCopy[language].offline}</p>
+        <p role="status" className="text-sm text-primary">{plan.summary ? plannerCopy[language].generated : plannerCopy[language].previewOnly}</p>
         {plan.summary && <p className="mt-3 text-sm leading-relaxed">{plan.summary}</p>}
         <h1 className="mt-2 font-display text-3xl md:text-4xl leading-tight">{plan.route.join(" → ")}</h1>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
@@ -254,7 +260,7 @@ function Result({ input, plan, onEdit }: { input: TripInput; plan: MockPlan; onE
         </div>
       </div>
 
-      <Unlockable input={input} plan={{ ...plan, expenses: adjusted.expenses, total: adjusted.total }} onEdit={onEdit}>
+      <Unlockable grant={paid?.grant ?? null} unlock={unlock} input={input} plan={{ ...plan, expenses: adjusted.expenses, total: adjusted.total }} onEdit={onEdit}>
         <RouteModeStrip input={input} />
 
         <BudgetAdjusterAndSplit
@@ -317,7 +323,9 @@ function printPdf(input: TripInput, plan: MockPlan) {
   w.document.close();
 }
 
-function Unlockable({ input, plan, onEdit, children }: {
+function Unlockable({ input, plan, onEdit, children, grant, unlock }: {
+  grant: Grant | null;
+  unlock: (grant: Grant) => Promise<void>;
   input: TripInput;
   plan: MockPlan;
   onEdit: () => void;
@@ -348,19 +356,18 @@ function Unlockable({ input, plan, onEdit, children }: {
   }
 
   const where = input.destination;
-  const [unlocked, setUnlocked] = useState<UnlockPlan | null>(null);
+  const unlocked = grant?.tier;
   const [checkout, setCheckout] = useState<{ plan: UnlockPlan; amount: number } | null>(null);
-  useEffect(() => { setUnlocked(readUnlock(where)); }, [where]);
+
 
   const open = (p: UnlockPlan) => setCheckout({ plan: p, amount: UNLOCK_PRICES[p] });
-  function verified() {
-    if (!checkout) return;
-    saveUnlock(where, checkout.plan);
-    setUnlocked(checkout.plan);
+  async function verified(proof: Grant) {
+    if (!checkout || proof.tier !== checkout.plan) throw new Error("Unexpected tier");
+    await unlock(proof);
     setCheckout(null);
     toast.success("Plan unlocked successfully!");
   }
-  const [first, ...rest] = plan.dayList;
+
 
   return (
     <div className="unlock-zone grid gap-8">
@@ -383,15 +390,11 @@ function Unlockable({ input, plan, onEdit, children }: {
         </div>
       )}
 
-      {children}
-      <div>
-        <h2 className="section-title">Day-wise itinerary</h2>
-        <ol className="grid gap-4">{first && <DayCard d={first} where={where} />}</ol>
-      </div>
-
       {unlocked && (
         <div className="grid gap-8">
-          {rest.length > 0 && <RouteTimeline>{rest.map((d) => <DayCard key={d.day} d={d} where={where} />)}</RouteTimeline>}
+          {children}
+          <h2 className="section-title">Day-wise itinerary</h2>
+          <RouteTimeline>{plan.dayList.map((d) => <DayCard key={d.day} d={d} where={where} />)}</RouteTimeline>
           <div>
             <h2 className="section-title">Local food spots</h2>
             <ul className="grid gap-3 sm:grid-cols-2">
@@ -442,7 +445,8 @@ function Unlockable({ input, plan, onEdit, children }: {
         open={!!checkout}
         plan={checkout?.plan ?? null}
         amount={checkout?.amount ?? 0}
-        destination={where}
+        input={input}
+        previous={grant}
         upgrade={unlocked === "starter" && checkout?.plan === "vip"}
         onClose={() => setCheckout(null)}
         onVerified={verified}

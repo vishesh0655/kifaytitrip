@@ -3,7 +3,7 @@ import { Loader2, ShieldCheck, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { PLAN_NAMES, type UnlockPlan } from "@/lib/trip-unlock";
+import { PLAN_NAMES, type Grant, type UnlockPlan, tripKey } from "@/lib/trip-unlock";
 import { plannerCopy, useLanguage } from "@/lib/language";
 import { createRazorpayOrder, verifyRazorpayPayment } from "@/lib/razorpay.functions";
 
@@ -52,13 +52,14 @@ type UnlockCheckoutProps = {
   open: boolean;
   plan: UnlockPlan | null;
   amount: number;
-  destination: string;
+  input: Parameters<typeof tripKey>[0];
+  previous: Grant | null;
   upgrade?: boolean;
   onClose: () => void;
-  onVerified: () => void;
+  onVerified: (grant: Grant) => Promise<void>;
 };
 
-export function UnlockCheckout({ open, plan, amount, destination, upgrade = false, onClose, onVerified }: UnlockCheckoutProps) {
+export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = false, onClose, onVerified }: UnlockCheckoutProps) {
   const { language } = useLanguage();
   const labels = plannerCopy[language];
   const staticSite = import.meta.env.MODE === "pages";
@@ -80,15 +81,13 @@ export function UnlockCheckout({ open, plan, amount, destination, upgrade = fals
     setLoading(true);
 
     try {
+      const purchase = {
+        plan, upgrade, trip: await tripKey(input),
+        ...(previous ? { starterSignature: previous.signature } : {}),
+      };
       const [scriptReady, order] = await Promise.all([
         loadRazorpayScript(),
-        createRazorpayOrder({
-          data: {
-            plan,
-            upgrade,
-            destination: destination.trim() || "Trip",
-          },
-        }),
+        createRazorpayOrder({ data: purchase }),
       ]);
 
       if (!scriptReady || !window.Razorpay) {
@@ -129,6 +128,7 @@ export function UnlockCheckout({ open, plan, amount, destination, upgrade = fals
           try {
             const verification = await verifyRazorpayPayment({
               data: {
+                ...purchase,
                 razorpayOrderId: response.razorpay_order_id,
                 razorpayPaymentId: response.razorpay_payment_id,
                 razorpaySignature: response.razorpay_signature,
@@ -144,7 +144,7 @@ export function UnlockCheckout({ open, plan, amount, destination, upgrade = fals
             }
 
             setRzpOpen(false);
-            onVerified();
+            await onVerified(verification.grant);
           } catch {
             setRzpOpen(false);
             setError("Could not verify payment. Please contact support if money was debited.");

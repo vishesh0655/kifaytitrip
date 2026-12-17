@@ -11,21 +11,4 @@ export function resolveUnlockAmount(plan: UnlockPlan, upgrade = false): number {
   return upgrade && plan === "vip" ? PDF_UPGRADE_PRICE : UNLOCK_PRICES[plan];
 }
 
-const key = (destination: string) => `unlocked_tier:${destination.trim().toLowerCase()}`;
-
-export function readUnlock(destination: string): UnlockPlan | null {
-  try {
-    const v = localStorage.getItem(key(destination));
-    return v === "starter" || v === "vip" ? v : null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveUnlock(destination: string, plan: UnlockPlan): void {
-  try {
-    localStorage.setItem(key(destination), plan);
-  } catch {
-    // storage disabled — unlock lasts for this visit only
-  }
-}
+export { tripKey, grantMessage, type Grant } from "../../supabase/functions/_shared/access";

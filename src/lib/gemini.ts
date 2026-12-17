@@ -1,3 +1,4 @@
+import type { Grant } from "./trip-unlock";
 import { z } from "zod";
 import type { Language } from "./language";
 import { CONTINGENCY_RATE, type TripInput } from "./mock-plan";
@@ -20,11 +21,11 @@ const responseSchema = z.object({
   })),
 });
 
-export async function generateGeminiPlan(input: TripInput, language: Language) {
+export async function generateGeminiPlan(input: TripInput, language: Language, grant?: Grant) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...input, language }),
+    body: JSON.stringify({ ...input, language, grant }),
     signal: AbortSignal.timeout(72000),
   });
   if (response.status === 422) {
@@ -32,7 +33,21 @@ export async function generateGeminiPlan(input: TripInput, language: Language) {
     throw new UnknownPlace(fields.parse((await response.json()).invalid));
   }
   if (!response.ok) throw new Error("Gemini unavailable");
-  const result = responseSchema.parse(await response.json());
+  const payload = await response.json();
+  if (!grant) {
+    const { base, spots } = z.object({
+      preview: z.literal(true), base: z.number().int().positive(),
+      spots: responseSchema.shape.spots.or(z.tuple([])),
+    }).parse(payload);
+    const buffer = Math.round(base * CONTINGENCY_RATE);
+    const total = base + buffer;
+    return {
+      summary: "", spots, food: [], expenses: [], dayList: [], base, buffer, total,
+      perDay: Math.round(total / input.days),
+      route: [input.origin, input.stopover, input.destination].filter(Boolean),
+    };
+  }
+  const result = responseSchema.parse(payload);
   const { stays, transport, food, activities } = result.costs;
   const base = stays + transport + food + activities;
   if (!base || result.days.length !== input.days) throw new Error("Incomplete trip plan");
