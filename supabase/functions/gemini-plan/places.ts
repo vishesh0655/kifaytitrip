@@ -162,3 +162,19 @@ export function localMatch(parts: string[], scope: Scope): string | null | undef
 export function knownPlace(value: string, scope: Scope) {
   return !!localMatch(locationParts(value), scope);
 }
+
+// Only infer countries from matched directory records, never from a passport.
+export function countryFor(location: string) {
+  const parts = location.split(", ");
+  const last = parts.at(-1)!;
+  if (countries.has(last)) return last;
+  const nations = new Set<string>();
+  for (const { nation, region, cities } of byRegion) {
+    if (parts.length > 1 && last !== region) continue;
+    if (parts[0] === region || cities.includes(parts[0])) nations.add(nation);
+  }
+  if (nations.size === 1) return [...nations][0];
+  if (nations.has("india") && (parts[0] === "delhi" || parts[0] === "new delhi")) return "india";
+  if (!nations.size && indianPlace(parts)) return "india";
+  return "";
+}

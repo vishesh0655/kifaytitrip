@@ -2,7 +2,7 @@ import type { TransportMode, StayTier } from "./trip-tools";
 import type { Grant } from "./trip-unlock";
 import { z } from "zod";
 import type { Language } from "./language";
-import { CONTINGENCY_RATE, type TripInput } from "./mock-plan";
+import { CONTINGENCY_RATE, type TripInput, type TravelChecks } from "./mock-plan";
 
 const endpoint = "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/gemini-plan";
 export class UnknownPlace extends Error {
@@ -12,7 +12,12 @@ export class UnknownPlace extends Error {
 }
 const text = z.string().trim().min(1).max(2000);
 const cost = z.number().int().min(0).max(100000000);
+const guidance = {
+  routes: z.record(z.string(), text),
+  checks: z.object({ locations: text, access: text, permits: text, seasonal: text }),
+};
 const responseSchema = z.object({
+  ...guidance,
   options: z.object({ bus: cost, flight: cost, car: cost, bike: cost, tent: cost, friends: z.literal(0), hostel: cost, homestay: cost, resort: cost }),
   summary: text,
   costs: z.object({ stays: cost, transport: cost, food: cost, activities: cost }),
@@ -24,7 +29,7 @@ const responseSchema = z.object({
 });
 
 export async function generateGeminiPlan(input: TripInput, language: Language, grant?: Grant,
-  preferences?: { transport: TransportMode; stay?: StayTier; notes: string }) {
+  preferences?: { transport: TransportMode; stay?: StayTier; passportCountry?: string; month?: string; notes: string }) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -38,7 +43,8 @@ export async function generateGeminiPlan(input: TripInput, language: Language, g
   if (!response.ok) throw new Error("Gemini unavailable");
   const payload = await response.json();
   if (!grant) {
-    const { base, spots, costs, days, options } = z.object({
+    const { base, spots, costs, days, options, routes, checks } = z.object({
+      ...guidance,
       preview: z.literal(true), base: z.number().int().positive(),
       options: responseSchema.shape.options,
       costs: z.object({ transport: cost, stays: cost, other: cost }),
@@ -49,7 +55,7 @@ export async function generateGeminiPlan(input: TripInput, language: Language, g
     const buffer = Math.round(base * CONTINGENCY_RATE);
     const total = base + buffer;
     return {
-      summary: "", spots, food: [], base, buffer, total, options,
+      summary: "", routes, checks, spots, food: [], base, buffer, total, options,
       expenses: [
         { key: "stays", label: "Stays", amount: costs.stays },
         { key: "transport", label: "Transport", amount: costs.transport },
@@ -70,7 +76,7 @@ export async function generateGeminiPlan(input: TripInput, language: Language, g
   const total = base + buffer;
   const perDay = Math.round(total / input.days);
   return {
-    summary: result.summary,
+    summary: result.summary, routes: result.routes, checks: result.checks,
     options: result.options,
     spots: result.spots,
     food: result.food,
@@ -88,6 +94,7 @@ export async function generateGeminiPlan(input: TripInput, language: Language, g
 }
 
 export type Plan = {
+  checks: TravelChecks;
   summary: string;
   bestDestinations: { name: string; why: string; bestTime: string }[];
   itinerary: { day: number; title: string; activities: string[]; stay: string }[];

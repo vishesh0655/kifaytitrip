@@ -19,9 +19,7 @@ import {
 
 export function RouteModeStrip({ input }: { input: TripInput }) {
   const stops = [input.origin.trim() || "Origin", input.stopover.trim(), input.destination.trim()].filter(Boolean);
-  const mapsRouteUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(input.origin || input.destination)}&destination=${encodeURIComponent(input.destination)}`;
-  const irctcUrl = "https://www.irctc.co.in/nget/train-search";
-  const redbusUrl = "https://www.redbus.in/";
+  const mapsRouteUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(input.origin || input.destination)}&destination=${encodeURIComponent(input.destination)}${input.stopover ? "&waypoints=" + encodeURIComponent(input.stopover) : ""}`;
 
   return (
     <div className="ticket liquid-glass p-5">
@@ -30,12 +28,6 @@ export function RouteModeStrip({ input }: { input: TripInput }) {
         <div className="flex flex-wrap gap-2 text-xs">
           <a href={mapsRouteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:border-primary hover:text-primary transition-colors">
             Maps <ExternalLink className="size-3" />
-          </a>
-          <a href={irctcUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:border-primary hover:text-primary transition-colors">
-            IRCTC <ExternalLink className="size-3" />
-          </a>
-          <a href={redbusUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:border-primary hover:text-primary transition-colors">
-            RedBus <ExternalLink className="size-3" />
           </a>
         </div>
       </div>
@@ -86,8 +78,8 @@ export function BudgetAdjusterAndSplit({
   const { t, language } = useLanguage();
   const labels = plannerCopy[language];
   const price = (key: TransportMode | StayTier) => {
-    const amount = key === "train" || key === "hotel"
-      ? plan.expenses.find(e => e.key === (key === "train" ? "transport" : "stays"))?.amount
+    const amount = key === "route" || key === "train" || key === "hotel"
+      ? plan.expenses.find(e => e.key === (key !== "hotel" ? "transport" : "stays"))?.amount
       : plan.options?.[key];
     return amount == null ? "" : "₹" + amount.toLocaleString("en-IN");
   };
@@ -95,6 +87,7 @@ export function BudgetAdjusterAndSplit({
 
   const transportIcons: Record<TransportMode, typeof Train> = {
     train: Train,
+    route: MapPin,
     bus: Bus,
     flight: Plane,
     car: Car,
@@ -139,6 +132,7 @@ export function BudgetAdjusterAndSplit({
           <p className="field-label">{labels.modes} · {labels.group}</p>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(TRANSPORT_LABELS) as TransportMode[]).map((mode) => {
+              if (!plan.routes?.[mode]) return null;
               const Icon = transportIcons[mode];
               const active = transport === mode;
               return (
@@ -166,6 +160,16 @@ export function BudgetAdjusterAndSplit({
           </div>
         </div>
 
+        <div className="grid gap-1 text-sm" aria-live="polite">
+          <p className="font-medium text-primary">{plan.routes?.[transport]}</p>
+          <p className="text-muted-foreground">{!plan.routes?.train ? labels.noTrain : transport === "train" ? labels.railNote : ""}</p>
+          {transport === "train" && (
+            <div className="flex flex-wrap gap-3">
+              <a className="underline" href="https://www.irctc.co.in/nget/train-search" target="_blank" rel="noreferrer">IRCTC ↗</a>
+              <a className="underline" href="https://rb.indianrailways.gov.in/uploads/directorate/coaching/TAG_2026/Train_Name_Index.pdf" target="_blank" rel="noreferrer">Indian Railways · 2026 PDF ↗</a>
+            </div>
+          )}
+        </div>
         {input.days === 1 ? <p className="text-sm">{labels.overnight}</p> : <div>
           <p className="field-label">{labels.stays} · {labels.group}</p>
           <div className="flex flex-wrap gap-2">

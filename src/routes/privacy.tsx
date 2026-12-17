@@ -41,7 +41,7 @@ const sections: {
     points: [
       {
         head: "Trip Input Preferences",
-        body: "When you generate a plan or reopen a recent trip, we send your origin, destination, stopover, trip length, group size, budget, travel style, selected transport and accommodation, optional trip preferences and language through Supabase to Google Gemini for itinerary suggestions and cost estimates. When map lookup is enabled and a place is missing from our directories, we send only that place and its geographic qualifiers to the configured Photon service for an OpenStreetMap lookup. Your browser saves recent trip inputs locally.",
+        body: "When you generate a plan or reopen a recent trip, we send your origin, destination, stopover, trip length, group size, budget, travel style, selected transport and accommodation, optional passport country, travel month and trip preferences and language through Supabase to Google Gemini for itinerary suggestions and cost estimates. When map lookup is enabled and a place is missing from our directories, we send only that place and its geographic qualifiers to the configured Photon service for an OpenStreetMap lookup. Your browser saves recent trip inputs locally.",
       },
       {
         head: "Technical & Device Telemetry",

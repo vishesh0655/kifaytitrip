@@ -1,3 +1,4 @@
+import { TravelChecks } from "@/components/TravelChecks";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
@@ -229,16 +230,18 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
   const labels = plannerCopy[language];
   const [plan, setPlan] = useState(preview);
   const [grant, setGrant] = useState<Grant | null>(null);
+  const [passportCountry, setPassportCountry] = useState("");
+  const [month, setMonth] = useState("");
   const [notes, setNotes] = useState("");
   const [updating, setUpdating] = useState(false);
   const [applied, setApplied] = useState("");
   const [failed, setFailed] = useState(false);
   const defaults = defaultTripOptions(plan, input.style);
-  const transport = chosenTransport ?? defaults.transport;
+  const transport = chosenTransport && plan.routes?.[chosenTransport] ? chosenTransport : defaults.transport;
   const stay = chosenStay ?? defaults.stay;
   const adjusted = adjustPlanBudget(plan, transport, stay);
   const perDay = Math.round(adjusted.total / input.days);
-  const preferences = { transport, ...(input.days > 1 ? { stay } : {}), notes: notes.trim() };
+  const preferences = { transport, ...(month ? { month } : {}), passportCountry: passportCountry.trim(), ...(input.days > 1 ? { stay } : {}), notes: notes.trim() };
   const selection = JSON.stringify(preferences);
   async function updateItinerary() {
     setUpdating(true);
@@ -309,6 +312,15 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
           onStayChange={setStay}
         />
         <div className="ticket liquid-glass grid gap-3 p-5 md:p-6">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid min-w-0 gap-2 text-sm">{labels.passport}
+              <input className="field" maxLength={60} value={passportCountry} autoComplete="off"
+                onChange={event => setPassportCountry(event.target.value.replace(/[^\p{L}\p{M} .()-]/gu, ""))} />
+            </label>
+            <label className="grid min-w-0 gap-2 text-sm">{labels.month}
+              <input type="month" className="field min-w-0" value={month} onChange={event => setMonth(event.target.value)} />
+            </label>
+          </div>
           <label htmlFor="trip-notes" className="font-display text-xl">{labels.otherPreferences}</label>
           <textarea id="trip-notes" rows={3} maxLength={300} className="field h-auto resize-y py-3"
             value={notes} onChange={event => setNotes(event.target.value)}
@@ -320,6 +332,7 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
           </Button>
           {failed && <p role="alert" className="text-sm text-destructive">{labels.refreshError}</p>}
         </div>
+        {plan.checks && <TravelChecks checks={plan.checks} context={[...plan.route, ...plan.dayList.map(day => day.title)].join(" ")} />}
         {grant && <RouteModeStrip input={input} />}
       </Unlockable>
       </fieldset>
@@ -365,6 +378,7 @@ function printPdf(input: TripInput, plan: MockPlan) {
   const html = `<!doctype html><html><head><title>Kifayati Trip – ${esc(plan.route.join(" → "))}</title><style>body{font-family:system-ui,sans-serif;max-width:720px;margin:24px auto;padding:0 16px;color:#111}h1{margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:12px 0}td{border-bottom:1px solid #ddd;padding:6px}td:last-child{text-align:right}.day{border:1px solid #ddd;border-radius:8px;padding:10px 14px;margin:10px 0}a{color:#0a6}</style></head><body>
 <h1>${esc(plan.route.join(" → "))}</h1><p>${input.days} days · ${input.travellers} travellers · ${esc(input.style)}</p>
 <h2>Travel costs</h2><table>${plan.expenses.map((e) => `<tr><td>${esc(e.label)}</td><td>${inr(e.amount)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td><b>${inr(plan.total)}</b></td></tr></table>
+<p>${esc(plan.checks ? [plan.checks.access, plan.checks.permits, plan.checks.seasonal].join(" ") : "")}</p>
 <h2>Itinerary</h2>${plan.dayList.map((d) => `<div class="day"><b>Day ${d.day}: ${esc(d.title)}</b><br>Morning: ${esc(d.morning)}<br>Afternoon: ${esc(d.afternoon)}<br>Evening: ${esc(d.evening)}<br>~${inr(d.spend)}/day · <a href="${mapLink(where)}">Map</a></div>`).join("")}
 <h2>Local food spots</h2><ul>${(plan.food ?? FOOD).map((f) => `<li>${esc(f)} – <a href="${mapLink(`${f} ${where}`)}">Map</a></li>`).join("")}</ul>
 <script>window.onload=()=>window.print()</script></body></html>`;

@@ -45,3 +45,7 @@ The planner uses village, subdistrict, district and state names from the [Local 
 With Python and duckdb installed, run `python scripts/build-villages.py path/to/lgd_villages.parquet`. Commit data/villages.json.gz before updating the pinned revision and SHA-256 in places.ts.
 
 With PHOTON_URL configured, the server checks directory misses for exact names via [Photon](https://github.com/komoot/photon), using [OpenStreetMap contributors' data](https://www.openstreetmap.org/copyright) under ODbL. Use a dedicated Photon API endpoint. This optional fallback is off by default.
+
+### Rail coverage
+
+The through-train check uses paired endpoints from [Indian Railways Trains at a Glance 2026](https://rb.indianrailways.gov.in/uploads/directorate/coaching/TAG_2026/Train_Name_Index.pdf). Run `python scripts/build-rail.py Train_Name_Index.pdf` with pypdf installed. This conservative subset skips ambiguous wrapped rows and intermediate stations. Recheck column offsets when updating editions. It does not confirm current departures or seats.

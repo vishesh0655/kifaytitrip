@@ -1,3 +1,4 @@
+import { TravelChecks } from "@/components/TravelChecks";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { generateGeminiPlan, type Plan } from "@/lib/gemini";
 import { useEffect, useRef, useState } from "react";
@@ -56,6 +57,7 @@ function ItineraryPage() {
         days: d.days, travellers: 2, budget: d.budget, style: "Comfort",
       }, language);
       setPlan({
+        checks: result.checks,
         summary: result.summary,
         bestDestinations: result.spots,
         itinerary: result.dayList.map(({ day, title, morning, afternoon, evening, stay }) => ({
@@ -116,6 +118,7 @@ function ItineraryPage() {
             transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
             className="trip-results mt-10 grid gap-8"
           >
+            <TravelChecks checks={plan.checks} context={draft.region} />
             {checkoutConfirmed && <p className="text-sm text-muted-foreground">{t.previewBadge}</p>}
             {features.itinerary && <p className="text-lg leading-relaxed">{plan.summary}</p>}
             <div>

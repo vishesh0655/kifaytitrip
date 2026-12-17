@@ -37,6 +37,15 @@ const sampleInput: TripInput = {
 };
 
 describe("trip tools", () => {
+  it("never defaults to unavailable trains or zero-priced unavailable modes", () => {
+    const plan = buildMockPlan(sampleInput);
+    plan.options = { bus: 0, flight: 16000, car: 0, bike: 0, hostel: 700, homestay: 800, resort: 900, tent: 0, friends: 0 };
+    plan.routes = { flight: "Flight and ferry" };
+    for (const style of ["Budget", "Comfort"] as const) expect(defaultTripOptions(plan, style).transport).toBe("flight");
+    plan.routes = { route: "Ferry" };
+    expect(defaultTripOptions(plan, "Budget").transport).toBe("route");
+  });
+
   it("uses the cheapest quoted combination only for Budget trips", () => {
     const plan = buildMockPlan(sampleInput);
     plan.options = { car: 100, bike: 50, tent: 25, friends: 0, bus: 500, flight: 9000, hostel: 2000, homestay: 800, resort: 10000 };

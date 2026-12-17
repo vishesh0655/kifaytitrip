@@ -44,7 +44,10 @@ const SLOTS: [string, string, string][] = [
   ["Village / countryside excursion", "Cooking class or farm lunch", "Bonfire or rooftop dinner"],
 ];
 
+export type TravelChecks = { locations: string; access: string; permits: string; seasonal: string };
 export type MockPlan = {
+  checks?: TravelChecks;
+  routes?: Partial<Record<"train" | "bus" | "flight" | "car" | "bike" | "route", string>>;
   options?: { bus: number; flight: number; car: number; bike: number; tent: number; friends: number; hostel: number; homestay: number; resort: number };
   summary?: string;
   food?: string[];
