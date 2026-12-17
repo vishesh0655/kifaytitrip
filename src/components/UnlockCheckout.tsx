@@ -1,66 +1,207 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Smartphone } from "lucide-react";
+import { Loader2, ShieldCheck, Smartphone } from "lucide-react";
+import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { isValidUtr, PLAN_NAMES, qrImageUrl, UPI_ID, UPI_NAME, upiLink, type UnlockPlan } from "@/lib/trip-unlock";
+import { PLAN_NAMES, type UnlockPlan } from "@/lib/trip-unlock";
+import { createRazorpayOrder, verifyRazorpayPayment } from "@/lib/razorpay.functions";
 
-export function UnlockCheckout({ open, plan, amount, onClose, onVerified }: { open: boolean; plan: UnlockPlan | null; amount: number; onClose: () => void; onVerified: () => void }) {
-  const [utr, setUtr] = useState("");
-  const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+type RazorpaySuccessResponse = {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+};
 
-  useEffect(() => { if (open) { setUtr(""); setError(""); } }, [open]);
+type RazorpayInstance = {
+  open: () => void;
+  on: (event: string, handler: (res: { error?: { description?: string } }) => void) => void;
+};
 
-  async function copyId() {
-    try { await navigator.clipboard.writeText(UPI_ID); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* ignore */ }
+type RazorpayConstructor = new (options: Record<string, unknown>) => RazorpayInstance;
+
+declare global {
+  interface Window {
+    Razorpay?: RazorpayConstructor;
   }
+}
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!isValidUtr(utr)) { setError("Please enter a valid 12-digit UTR number from your payment app"); return; }
+let razorpayScriptPromise: Promise<boolean> | null = null;
+
+function loadRazorpayScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+  if (razorpayScriptPromise) return razorpayScriptPromise;
+
+  razorpayScriptPromise = new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => {
+      razorpayScriptPromise = null;
+      resolve(false);
+    };
+    document.body.appendChild(script);
+  });
+
+  return razorpayScriptPromise;
+}
+
+type UnlockCheckoutProps = {
+  open: boolean;
+  plan: UnlockPlan | null;
+  amount: number;
+  destination: string;
+  upgrade?: boolean;
+  onClose: () => void;
+  onVerified: () => void;
+};
+
+export function UnlockCheckout({ open, plan, amount, destination, upgrade = false, onClose, onVerified }: UnlockCheckoutProps) {
+  const [loading, setLoading] = useState(false);
+  const [rzpOpen, setRzpOpen] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (open) {
+      setError("");
+      setLoading(false);
+      setRzpOpen(false);
+    }
+  }, [open]);
+
+  async function startRazorpayCheckout() {
+    if (!plan) return;
     setError("");
-    onVerified();
+    setLoading(true);
+
+    try {
+      const [scriptReady, order] = await Promise.all([
+        loadRazorpayScript(),
+        createRazorpayOrder({
+          data: {
+            plan,
+            upgrade,
+            destination: destination.trim() || "Trip",
+          },
+        }),
+      ]);
+
+      if (!scriptReady || !window.Razorpay) {
+        setError("Could not load Razorpay Checkout. Please check your connection and try again.");
+        setLoading(false);
+        return;
+      }
+
+      if (!order.ok) {
+        setError(order.error);
+        setLoading(false);
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amountPaise,
+        currency: order.currency,
+        name: "Kifayati Trip",
+        description: PLAN_NAMES[plan],
+        order_id: order.orderId,
+        method: {
+          upi: true,
+          card: false,
+          netbanking: false,
+          wallet: false,
+          emi: false,
+          paylater: false,
+        },
+        theme: { color: "#d97706" },
+        modal: {
+          ondismiss: () => {
+            setRzpOpen(false);
+            setLoading(false);
+          },
+        },
+        handler: async (response: RazorpaySuccessResponse) => {
+          try {
+            const verification = await verifyRazorpayPayment({
+              data: {
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              },
+            });
+
+            if (!verification.ok || !verification.verified) {
+              const msg = verification.ok ? "Payment verification failed." : verification.error;
+              setRzpOpen(false);
+              setError(msg);
+              toast.error(msg);
+              return;
+            }
+
+            setRzpOpen(false);
+            onVerified();
+          } catch {
+            setRzpOpen(false);
+            setError("Could not verify payment. Please contact support if money was debited.");
+            toast.error("Could not verify payment.");
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+
+      rzp.on("payment.failed", (res) => {
+        const msg = res.error?.description || "UPI payment failed. Please try again.";
+        setRzpOpen(false);
+        setLoading(false);
+        setError(msg);
+        toast.error(msg);
+      });
+
+      // Hide Radix Dialog while Razorpay's own modal is active to avoid focus-trap conflicts.
+      setRzpOpen(true);
+      rzp.open();
+    } catch {
+      setError("Unable to start Razorpay checkout. Please try again.");
+      setLoading(false);
+    }
   }
 
   if (!plan) return null;
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Dialog open={open && !rzpOpen} onOpenChange={(o) => { if (!o && !rzpOpen) onClose(); }}>
       <DialogContent className="unlock-zone unlock-modal max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overflow-x-hidden rounded-2xl p-5 [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">{PLAN_NAMES[plan]}</DialogTitle>
-          <DialogDescription className="unlock-muted">Pay &amp; enter UTR to unlock instantly — no login, no email, no phone number needed.</DialogDescription>
+          <DialogDescription className="unlock-muted">
+            Pay securely via UPI (GPay, PhonePe, Paytm, BHIM, or QR) powered by Razorpay.
+          </DialogDescription>
         </DialogHeader>
+
         <p className="unlock-amount text-center font-display text-5xl">₹{amount}</p>
 
-        <Button asChild className="unlock-cta h-12 md:hidden">
-          <a href={upiLink(amount, plan)}><Smartphone />Pay ₹{amount} with GPay / PhonePe / Paytm</a>
+        <div className="unlock-panel grid gap-2 p-4 text-sm">
+          <div className="flex items-center gap-2 font-medium">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+            <span>Instant unlock after verified UPI payment</span>
+          </div>
+          <p className="unlock-muted text-xs">
+            Supports UPI QR scan on desktop and direct UPI app intent on mobile.
+          </p>
+        </div>
+
+        {error && <p role="alert" className="text-center text-xs text-destructive">{error}</p>}
+
+        <Button
+          type="button"
+          disabled={loading}
+          onClick={() => void startRazorpayCheckout()}
+          className="unlock-cta h-12 text-base"
+        >
+          {loading ? <><Loader2 className="animate-spin" />Opening Razorpay UPI...</> : <><Smartphone />Pay ₹{amount} with UPI</>}
         </Button>
-
-        <div className="unlock-qr mx-auto hidden p-4 md:block">
-          <img src={qrImageUrl(amount, plan)} width={220} height={220} alt={`UPI QR code for ₹${amount}`} className="rounded-lg" />
-        </div>
-
-        <div className="unlock-panel grid gap-1 p-3 text-sm">
-          <p><span className="unlock-muted">Pay to:</span> <strong>{UPI_NAME}</strong></p>
-          <div className="flex items-center justify-between gap-2">
-            <code className="min-w-0 truncate text-xs sm:text-sm">{UPI_ID}</code>
-            <Button type="button" size="sm" variant="outline" className="unlock-ghost shrink-0" onClick={copyId}>
-              {copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy UPI ID"}
-            </Button>
-          </div>
-        </div>
-
-        <form noValidate onSubmit={submit} className="grid gap-3">
-          <div>
-            <label htmlFor="utr" className="text-sm font-medium">Enter 12-digit UPI Reference / UTR Number</label>
-            <input id="utr" inputMode="numeric" maxLength={12} value={utr}
-              onChange={(e) => { setUtr(e.target.value.replace(/\D/g, "").slice(0, 12)); setError(""); }}
-              className="unlock-input mt-1 w-full font-mono tracking-widest" placeholder="123456789012" />
-            {error && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
-          </div>
-          <Button type="submit" className="unlock-cta h-12 text-base">Unlock Plan</Button>
-        </form>
       </DialogContent>
     </Dialog>
   );

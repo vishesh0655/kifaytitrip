@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -53,7 +54,12 @@ function SignIn() {
     <main className="min-h-screen flex flex-col">
       <SiteHeader />
       <section className="mx-auto w-full max-w-5xl px-5 py-14 flex-1 grid place-items-center">
-        <div className="ticket w-full max-w-md p-8">
+        <motion.div
+          initial={{ opacity: 0, y: 20, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          className="ticket liquid-glass w-full max-w-md p-8"
+        >
           <span className="chip">Note box</span>
           <h1 className="mt-6 font-display text-4xl leading-[1.05]">
             Open the <span className="text-primary">note box</span>
@@ -68,7 +74,7 @@ function SignIn() {
               type="button"
               onClick={start}
               disabled={busy}
-              className="btn-board w-full"
+              className="btn-board btn-shine w-full"
             >
               {busy ? "Opening Google…" : "Continue with Google"}
             </button>
@@ -83,7 +89,7 @@ function SignIn() {
           <p className="mt-6 text-xs text-muted-foreground">
             Not on the owner list? Ask the site owner to add your email.
           </p>
-        </div>
+        </motion.div>
       </section>
       <SiteFooter />
     </main>

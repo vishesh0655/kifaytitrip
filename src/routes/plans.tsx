@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { Check, LockKeyhole, Compass, ArrowRight, Circle, CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -50,7 +51,12 @@ function ChoosePass() {
       <SiteHeader />
       {ready && draft && (
         <section className="pass-zone px-5 py-10 md:px-10 md:py-12" aria-labelledby="pass-title">
-          <div className="mx-auto max-w-5xl">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+            className="mx-auto max-w-5xl"
+          >
             <p className="text-sm font-semibold pz-amber">02 / {t.choose}</p>
             <h1 id="pass-title" className="mt-3 font-display text-3xl md:text-4xl leading-tight">{t.headline}</h1>
             <p className="mt-3 pz-muted">{t.subtitle}</p>
@@ -60,7 +66,14 @@ function ChoosePass() {
             </p>
             <div className="mt-8 grid gap-5 md:grid-cols-3" role="group" aria-label={t.choose}>
               {passes.map((pass, index) => (
-                <div key={pass} className={`pz-card flex flex-col p-5 md:p-6 ${pass === "gang" ? "pz-premium" : ""} ${selected === pass ? "pz-selected" : ""}`}>
+                <motion.div
+                  key={pass}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, delay: 0.08 * index, ease: [0.16, 1, 0.3, 1] }}
+                  whileHover={{ y: -5 }}
+                  className={`pz-card liquid-glass flex flex-col p-5 md:p-6 ${pass === "gang" ? "pz-premium" : ""} ${selected === pass ? "pz-selected" : ""}`}
+                >
                   <span className="text-xs font-semibold pz-amber min-h-5">{t.badges[index]}</span>
                   <h2 className="mt-3 font-display text-2xl">{t.names[index]}</h2>
                   <p className="mt-3 flex items-baseline flex-wrap gap-2">
@@ -78,7 +91,7 @@ function ChoosePass() {
                   <Button type="button" variant="pass" aria-pressed={selected === pass} onClick={() => setSelected(pass)} className="mt-6 h-auto py-3 w-full whitespace-normal">
                     {selected === pass ? <CircleCheck /> : <Circle />}{selected === pass ? t.selected : t.select}
                   </Button>
-                </div>
+                </motion.div>
               ))}
             </div>
             <div className="mt-6 flex gap-3 border-t border-[var(--pz-line)] pt-6">
@@ -88,10 +101,10 @@ function ChoosePass() {
                 <p className="mt-1 text-sm leading-relaxed pz-muted">{t.note}</p>
               </div>
             </div>
-            <Button variant="passPrimary" onClick={continueToItinerary} className="mt-7 h-auto min-h-12 w-full md:w-auto px-6 py-3 whitespace-normal">
+            <Button variant="passPrimary" onClick={continueToItinerary} className="btn-shine mt-7 h-auto min-h-12 w-full md:w-auto px-6 py-3 whitespace-normal">
               {t.seePlan}<ArrowRight />
             </Button>
-          </div>
+          </motion.div>
         </section>
       )}
       <Disclaimer />

@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
 import { LockKeyhole, Printer, Share2, CreditCard } from "lucide-react";
 import { generatePlan, type Plan } from "@/lib/planner.functions";
 import { useLanguage } from "@/lib/language";
@@ -98,7 +99,12 @@ function ItineraryPage() {
         {loading && <p className="mt-8 text-muted-foreground">{t.loading}</p>}
         {error && <p role="alert" className="mt-6 text-destructive font-medium">{error}</p>}
         {plan && draft && (
-          <div className="trip-results mt-10 grid gap-8">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+            className="trip-results mt-10 grid gap-8"
+          >
             {checkoutConfirmed && <p className="text-sm text-muted-foreground">{t.previewBadge}</p>}
             {features.itinerary && <p className="text-lg leading-relaxed">{plan.summary}</p>}
             <div>
@@ -123,12 +129,19 @@ function ItineraryPage() {
             <div>
               <h3 className="section-title">{t.spots}</h3>
               <div className="grid gap-4 md:grid-cols-3">
-                {plan.bestDestinations.slice(0, features.spotLimit).map((destination) => (
-                  <div key={destination.name} className="ticket p-5">
+                {plan.bestDestinations.slice(0, features.spotLimit).map((destination, i) => (
+                  <motion.div
+                    key={destination.name}
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.45, delay: i * 0.07, ease: [0.16, 1, 0.3, 1] }}
+                    whileHover={{ y: -4 }}
+                    className="ticket p-5"
+                  >
                     <h4 className="font-display text-2xl">{destination.name}</h4>
                     <p className="mt-2 text-sm text-muted-foreground">{destination.why}</p>
                     <p className="mt-3 text-xs text-primary">{t.bestTime}: {destination.bestTime}</p>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
             </div>
@@ -136,8 +149,14 @@ function ItineraryPage() {
               <div>
                 <h3 className="section-title">{t.itinerary}</h3>
                 <ol className="grid gap-4">
-                  {plan.itinerary.map((day) => (
-                    <li key={day.day} className="ticket p-5 flex gap-4">
+                  {plan.itinerary.map((day, idx) => (
+                    <motion.li
+                      key={day.day}
+                      initial={{ opacity: 0, y: 14 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.45, delay: Math.min(idx * 0.06, 0.35), ease: [0.16, 1, 0.3, 1] }}
+                      className="ticket p-5 flex gap-4"
+                    >
                       <div className="day-badge">{day.day}</div>
                       <div className="min-w-0">
                         <h4 className="font-semibold text-lg">{day.title}</h4>
@@ -146,7 +165,7 @@ function ItineraryPage() {
                         </ul>
                         <p className="mt-3 text-sm text-muted-foreground">{features.stays ? t.stay : t.features[1]?.[2]}: {day.stay}</p>
                       </div>
-                    </li>
+                    </motion.li>
                   ))}
                 </ol>
               </div>
@@ -161,7 +180,7 @@ function ItineraryPage() {
             )}
             {features.pdf && (
               <div className="result-actions flex flex-wrap gap-3">
-                <Button onClick={() => window.print()}><Printer />{t.print}</Button>
+                <Button className="btn-shine" onClick={() => window.print()}><Printer />{t.print}</Button>
                 <Button variant="outline" asChild>
                   <a href={`https://wa.me/?text=${encodeURIComponent(summary)}`} target="_blank" rel="noopener noreferrer"><Share2 />{t.share}</a>
                 </Button>
@@ -173,7 +192,7 @@ function ItineraryPage() {
                 <ul className="space-y-2">{plan.tips.map((tip, index) => <li key={index} className="text-sm">• {tip}</li>)}</ul>
               </div>
             )}
-          </div>
+          </motion.div>
         )}
       </section>
       <div className="mt-10"><Disclaimer /></div>

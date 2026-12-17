@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { listNotes } from "@/lib/notes.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -102,8 +103,14 @@ function NotesInbox() {
 
           {data && !data.forbidden && data.notes.length > 0 && (
             <ul className="flex flex-col gap-5">
-              {data.notes.map((note) => (
-                <li key={note.id} className="ticket p-6">
+              {data.notes.map((note, idx) => (
+                <motion.li
+                  key={note.id}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, delay: Math.min(idx * 0.05, 0.3), ease: [0.16, 1, 0.3, 1] }}
+                  className="ticket p-6"
+                >
                   <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
                     {new Date(note.created_at).toLocaleString(undefined, {
                       dateStyle: "medium",
@@ -111,7 +118,7 @@ function NotesInbox() {
                     })}
                   </p>
                   <p className="mt-3 whitespace-pre-wrap text-lg leading-relaxed">{note.message}</p>
-                </li>
+                </motion.li>
               ))}
             </ul>
           )}

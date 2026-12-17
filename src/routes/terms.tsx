@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { motion, useScroll, useSpring } from "motion/react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -143,11 +144,20 @@ const sections: {
 ];
 
 function Terms() {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 160, damping: 28, restDelta: 0.001 });
+
   return (
     <main className="min-h-screen">
+      <motion.div className="scroll-progress-bar" style={{ scaleX }} aria-hidden="true" />
       <SiteHeader />
 
-      <article className="mx-auto max-w-3xl px-5 pt-10 pb-14">
+      <motion.article
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+        className="mx-auto max-w-3xl px-5 pt-10 pb-14"
+      >
         <span className="chip">Legal</span>
         <h1 className="mt-5 font-display text-4xl md:text-5xl leading-[0.95]">
           Terms of <span className="text-primary">Service</span>
@@ -214,11 +224,11 @@ function Terms() {
           <p className="text-sm text-muted-foreground">
             Questions about a plan? Start fresh and check the notes at the bottom of the planner.
           </p>
-          <Link to="/" className="btn-board mt-4 inline-flex">
+          <Link to="/" className="btn-board btn-shine mt-4 inline-flex">
             Plan my yatra →
           </Link>
         </div>
-      </article>
+      </motion.article>
 
       <SiteFooter />
     </main>

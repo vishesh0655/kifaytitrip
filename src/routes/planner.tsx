@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { ArrowRight, Copy, Pencil, Share2, Check, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { UnlockCheckout } from "@/components/UnlockCheckout";
@@ -79,7 +80,11 @@ function Planner() {
       <SiteHeader />
       <section className="mx-auto max-w-3xl px-5 pt-10 pb-14">
         {!result ? (
-          <div className="animate-in fade-in duration-300">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          >
             <span className="chip">Kifayati Trip 🙏</span>
             <h1 className="mt-6 font-display text-5xl md:text-6xl leading-[0.95]">Plan my yatra</h1>
             <p className="mt-4 text-muted-foreground text-lg">Route, day-wise plan and every rupee — instantly.</p>
@@ -131,9 +136,9 @@ function Planner() {
                   {TRAVEL_STYLES.map((s) => <option key={s}>{s}</option>)}
                 </select>
               </div>
-              <Button type="submit" className="h-auto min-h-12 py-3 text-base">Plan my yatra <ArrowRight /></Button>
+              <Button type="submit" className="btn-shine h-auto min-h-12 py-3 text-base">Plan my yatra <ArrowRight /></Button>
             </form>
-          </div>
+          </motion.div>
         ) : (
           <Result {...result} copied={copied} onCopy={copy} onShare={share} onEdit={() => setResult(null)} />
         )}
@@ -148,7 +153,12 @@ function Result({ input, plan, copied, onCopy, onShare, onEdit }: { input: TripI
   const ratio = Math.min(plan.total / input.budget, 1.5);
   const over = plan.total > input.budget;
   return (
-    <div className="grid gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <motion.div
+      initial={{ opacity: 0, y: 18 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+      className="grid gap-8"
+    >
       <div className="ticket p-5 md:p-7">
         <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Your route</p>
         <h1 className="mt-2 font-display text-3xl md:text-4xl leading-tight">{plan.route.join(" → ")}</h1>
@@ -177,7 +187,7 @@ function Result({ input, plan, copied, onCopy, onShare, onEdit }: { input: TripI
         <Button variant="outline" onClick={onShare}><Share2 />Share / Download Plan</Button>
         <Button variant="ghost" onClick={onEdit}><Pencil />Edit Inputs</Button>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -187,7 +197,12 @@ const mapLink = (q: string) => `https://www.google.com/maps/search/?api=1&query=
 
 function DayCard({ d, where }: { d: Day; where: string }) {
   return (
-    <li className="ticket p-5 flex gap-4">
+    <motion.li
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, delay: Math.min((d.day - 1) * 0.06, 0.35), ease: [0.16, 1, 0.3, 1] }}
+      className="ticket p-5 flex gap-4"
+    >
       <div className="day-badge">{d.day}</div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -204,7 +219,7 @@ function DayCard({ d, where }: { d: Day; where: string }) {
           <a className="unlock-link text-xs underline" href={mapLink(where)} target="_blank" rel="noopener noreferrer">📍 Open in Maps</a>
         </div>
       </div>
-    </li>
+    </motion.li>
   );
 }
 
@@ -300,7 +315,15 @@ function Unlockable({ input, plan }: { input: TripInput; plan: MockPlan }) {
         </Button>
       )}
 
-      <UnlockCheckout open={!!checkout} plan={checkout?.plan ?? null} amount={checkout?.amount ?? 0} onClose={() => setCheckout(null)} onVerified={verified} />
+      <UnlockCheckout
+        open={!!checkout}
+        plan={checkout?.plan ?? null}
+        amount={checkout?.amount ?? 0}
+        destination={where}
+        upgrade={unlocked === "starter" && checkout?.plan === "vip"}
+        onClose={() => setCheckout(null)}
+        onVerified={verified}
+      />
     </div>
   );
 }

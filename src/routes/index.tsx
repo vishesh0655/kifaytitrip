@@ -1,5 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { motion, useScroll, useSpring } from "motion/react";
 import { ArrowRight, ArrowDown, Sparkles, MapPin, CalendarDays, Wallet, MessageCircle, Route as RouteIcon, Zap, Check, Share2, Compass } from "lucide-react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { BackwaterPhoto } from "@/components/BackwaterPhoto";
@@ -8,6 +11,8 @@ import { useWelcomeCopy } from "@/lib/language";
 import backwaters from "@/assets/india-backwaters.jpg";
 import mountains from "@/assets/himalayas.jpg";
 import taj from "@/assets/taj-mahal.jpg";
+
+gsap.registerPlugin(ScrollTrigger);
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
@@ -29,8 +34,75 @@ function Home() {
   const [destination, setDestination] = useState("");
   const [days, setDays] = useState("5");
   const [copied, setCopied] = useState(false);
+  const pageRef = useRef<HTMLElement>(null);
   const popular = useRef<HTMLElement>(null);
   const icons = [RouteIcon, Wallet, MessageCircle];
+
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 160, damping: 28, restDelta: 0.001 });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const ctx = gsap.context(() => {
+      // Staggered blur-rise hero choreography
+      gsap.from("[data-hero-stagger]", {
+        opacity: 0,
+        y: 26,
+        filter: "blur(10px)",
+        duration: 0.95,
+        stagger: 0.09,
+        ease: "power3.out",
+        clearProps: "transform,opacity,filter",
+      });
+
+      gsap.from("[data-hero-meta]", {
+        opacity: 0,
+        scale: 0.92,
+        y: 14,
+        duration: 0.9,
+        delay: 0.35,
+        stagger: 0.12,
+        ease: "power3.out",
+        clearProps: "transform,opacity",
+      });
+
+      // Scroll-triggered feature cards
+      gsap.from("[data-feature-card]", {
+        opacity: 0,
+        y: 28,
+        duration: 0.85,
+        stagger: 0.12,
+        ease: "power3.out",
+        clearProps: "transform,opacity",
+        scrollTrigger: {
+          trigger: "[data-features-grid]",
+          start: "top 86%",
+          once: true,
+        },
+      });
+
+      // Scroll-triggered circuit cards
+      gsap.from("[data-circuit-card]", {
+        opacity: 0,
+        y: 32,
+        scale: 0.97,
+        duration: 0.9,
+        stagger: 0.14,
+        ease: "power3.out",
+        clearProps: "transform,opacity",
+        scrollTrigger: {
+          trigger: "[data-circuits-grid]",
+          start: "top 86%",
+          once: true,
+        },
+      });
+    }, pageRef);
+
+    return () => ctx.revert();
+  }, []);
+
   async function shareSite() {
     try {
       if (navigator.share) await navigator.share({ title: "Kifayati Trip", url: new URL(import.meta.env.BASE_URL, window.location.origin).href });
@@ -38,42 +110,77 @@ function Home() {
     } catch { /* Cancelled share leaves the page unchanged. */ }
   }
   return (
-    <main className="welcome-page min-h-screen">
+    <main ref={pageRef} className="welcome-page min-h-screen">
+      <motion.div className="scroll-progress-bar" style={{ scaleX }} aria-hidden="true" />
       <SiteHeader />
       <section className="welcome-hero" aria-labelledby="welcome-title">
         <BackwaterPhoto />
         <div className="hero-shade" />
         <div className="hero-inner mx-auto max-w-6xl px-6">
-          <div className="welcome-enter max-w-2xl">
-            <p className="hero-eyebrow"><Compass className="size-4" /> {c.eyebrow}</p>
-            <p className="hero-brand font-display">Kifayati Trip</p>
-            <h1 id="welcome-title" className="hero-title font-display">{c.title}<span>{c.titleEnd}</span></h1>
-            <p className="hero-subtitle">{c.subtitle}</p>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Button asChild className="welcome-cta h-12 px-6 text-sm"><Link to="/planner" search={{ destination: "", days: 5 }}>{c.start}<ArrowRight /></Link></Button>
-              <Button variant="ghost" className="hero-secondary h-12 px-3" onClick={() => popular.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>{c.explore}<ArrowDown /></Button>
+          <div className="max-w-2xl">
+            <p data-hero-stagger className="hero-eyebrow"><Compass className="size-4 text-primary" /> {c.eyebrow}</p>
+            <p data-hero-stagger className="hero-brand font-display">Kifayati Trip</p>
+            <h1 data-hero-stagger id="welcome-title" className="hero-title font-display">{c.title}<span>{c.titleEnd}</span></h1>
+            <p data-hero-stagger className="hero-subtitle">{c.subtitle}</p>
+            <div data-hero-stagger className="mt-7 flex flex-wrap items-center gap-3">
+              <Button asChild className="welcome-cta btn-shine h-12 px-6 text-sm"><Link to="/planner" search={{ destination: "", days: 5 }}>{c.start}<ArrowRight /></Link></Button>
+              <Button variant="ghost" className="hero-secondary h-12 px-4 rounded-full" onClick={() => popular.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>{c.explore}<ArrowDown /></Button>
             </div>
-            <p className="hero-reassurance mt-5"><Check className="size-4" /> {c.noLogin}</p>
+            <p data-hero-stagger className="hero-reassurance mt-5"><Check className="size-4 text-primary" /> {c.noLogin}</p>
           </div>
-          <div className="hero-location"><MapPin className="size-4" /><div><strong>{c.photoLabel}</strong><p>{c.photoSub}</p></div></div>
-          <div className="floating-stamp"><Sparkles className="size-4" /><span>{c.destinations}</span></div>
+          <div data-hero-meta className="hero-location liquid-glass rounded-xl px-4 py-3"><MapPin className="size-4 shrink-0 text-primary" /><div><strong>{c.photoLabel}</strong><p>{c.photoSub}</p></div></div>
+          <div data-hero-meta className="floating-stamp"><Sparkles className="size-4" /><span>{c.destinations}</span></div>
         </div>
       </section>
       <section className="quick-section mx-auto max-w-5xl px-5" aria-label={c.quickTitle}>
-        <form className="quick-bar" onSubmit={(e) => { e.preventDefault(); navigate({ to: "/planner", search: { destination: destination.trim(), days: Number(days) } }); }}>
+        <motion.form
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
+          className="quick-bar"
+          onSubmit={(e) => { e.preventDefault(); navigate({ to: "/planner", search: { destination: destination.trim(), days: Number(days) } }); }}
+        >
           <div className="quick-field"><MapPin className="size-5 text-welcome-teal" /><div className="min-w-0 flex-1"><label htmlFor="quick-destination">{c.where}</label><input id="quick-destination" required maxLength={100} value={destination} onChange={(e) => setDestination(e.target.value)} placeholder={c.placeholder} /></div></div>
           <div className="quick-field quick-days"><CalendarDays className="size-5 text-welcome-teal" /><div><label htmlFor="quick-days">{c.days}</label><select id="quick-days" value={days} onChange={(e) => setDays(e.target.value)}>{[3,4,5,7,10,14].map((n) => <option key={n} value={n}>{n} {c.nights}</option>)}</select></div></div>
-          <Button type="submit" className="welcome-cta h-12 px-6"><Sparkles />{c.generate}<ArrowRight /></Button>
-        </form>
+          <Button type="submit" className="welcome-cta btn-shine h-12 px-6"><Sparkles />{c.generate}<ArrowRight /></Button>
+        </motion.form>
         <div className="quick-trust"><span><Zap className="size-4" />{c.free}</span><span><Check className="size-4" />{c.estimated}</span></div>
       </section>
       <section className="welcome-features mx-auto max-w-6xl px-5 py-14 md:py-16">
         <div className="mb-8 text-center"><p className="welcome-kicker">KIFAYATI TRIP</p><h2 className="mt-2 font-display text-3xl md:text-4xl">{c.featuresTitle}</h2><p className="mt-3 text-welcome-muted">{c.featuresSubtitle}</p></div>
-        <div className="grid gap-5 md:grid-cols-3">{icons.map((Icon, i) => <article key={i} className="welcome-feature"><div className={`feature-icon feature-icon-${i}`}><Icon className="size-6" /></div><h3 className="mt-5 font-display text-xl">{c.featureTitles[i]}</h3><p className="mt-3 text-sm leading-7 text-welcome-muted">{c.featureBodies[i]}</p><span className="feature-index">0{i+1}</span></article>)}</div>
+        <div data-features-grid className="grid gap-5 md:grid-cols-3">
+          {icons.map((Icon, i) => (
+            <motion.article
+              key={i}
+              data-feature-card
+              whileHover={{ y: -5 }}
+              transition={{ type: "spring", stiffness: 260, damping: 22 }}
+              className="welcome-feature liquid-glass rounded-2xl"
+            >
+              <div className={`feature-icon feature-icon-${i}`}><Icon className="size-6" /></div>
+              <h3 className="mt-5 font-display text-xl">{c.featureTitles[i]}</h3>
+              <p className="mt-3 text-sm leading-7 text-welcome-muted">{c.featureBodies[i]}</p>
+              <span className="feature-index">0{i + 1}</span>
+            </motion.article>
+          ))}
+        </div>
       </section>
       <section ref={popular} className="welcome-circuits scroll-mt-32 px-5 py-14 md:py-16">
         <div className="mx-auto max-w-6xl"><div className="mb-8"><p className="welcome-kicker"><MapPin className="size-3.5" /> INDIA, UNFILTERED</p><h2 className="mt-2 font-display text-3xl md:text-4xl">{c.circuits}</h2><p className="mt-3 text-welcome-muted">{c.circuitsSub}</p></div>
-          <div className="grid gap-6 md:grid-cols-3">{circuits.map((trip, i) => <article className="circuit-card group" key={trip.destination}><div className="circuit-image"><img src={trip.image} width={1024} height={768} loading="lazy" alt={c.circuitNames[i]} /><span><CalendarDays className="size-3.5" />{trip.days} {c.nights}</span></div><div className="p-5"><p className="text-xs font-semibold text-welcome-teal">{trip.tag}</p><h3 className="mt-2 font-display text-2xl">{c.circuitNames[i]}</h3><p className="mt-2 text-sm text-welcome-muted">{c.routes[i]}</p><Button asChild variant="ghost" className="mt-5 w-full justify-between border-t border-welcome-line rounded-none px-0 text-welcome-teal hover:bg-transparent"><Link to="/planner" search={{ destination: trip.destination, days: trip.days }}>{c.planCircuit}<ArrowRight /></Link></Button></div></article>)}</div>
+          <div data-circuits-grid className="grid gap-6 md:grid-cols-3">
+            {circuits.map((trip, i) => (
+              <motion.article
+                data-circuit-card
+                whileHover={{ y: -6 }}
+                transition={{ type: "spring", stiffness: 260, damping: 22 }}
+                className="circuit-card group rounded-2xl"
+                key={trip.destination}
+              >
+                <div className="circuit-image"><img src={trip.image} width={1024} height={768} loading="lazy" alt={c.circuitNames[i]} /><span><CalendarDays className="size-3.5" />{trip.days} {c.nights}</span></div>
+                <div className="p-5"><p className="text-xs font-semibold text-welcome-teal">{trip.tag}</p><h3 className="mt-2 font-display text-2xl">{c.circuitNames[i]}</h3><p className="mt-2 text-sm text-welcome-muted">{c.routes[i]}</p><Button asChild variant="ghost" className="mt-5 w-full justify-between border-t border-welcome-line rounded-none px-0 text-welcome-teal hover:bg-transparent"><Link to="/planner" search={{ destination: trip.destination, days: trip.days }}>{c.planCircuit}<ArrowRight /></Link></Button></div>
+              </motion.article>
+            ))}
+          </div>
         </div>
       </section>
       <footer className="welcome-footer px-5 pb-24 pt-9"><div className="mx-auto max-w-6xl"><div className="flex flex-wrap items-center justify-between gap-6"><div><Link to="/" className="font-display text-2xl" translate="no">Kifayati <span className="text-primary">Trip</span></Link><p className="mt-2 text-sm text-welcome-muted">{c.footer}</p></div><nav aria-label="Footer" className="flex items-center gap-5 text-sm"><Link to="/terms">{c.terms}</Link><Link to="/privacy">{c.privacy}</Link><Button variant="ghost" size="icon" onClick={shareSite} aria-label={copied ? c.copied : c.share} title={copied ? c.copied : c.share}>{copied ? <Check /> : <Share2 />}</Button></nav></div><p className="mt-7 border-t border-welcome-line pt-5 text-xs text-welcome-muted">© {new Date().getFullYear()} Kifayati Trip</p></div></footer>
