@@ -52,6 +52,20 @@ export function adjustPlanBudget(
   return { expenses, total };
 }
 
+export function defaultTripOptions(plan: MockPlan, style: TripInput["style"]) {
+  const defaults: { transport: TransportMode; stay: StayTier } = { transport: "train", stay: "hotel" };
+  if (style !== "Budget") return defaults;
+
+  // Compare the same totals the planner shows, keeping the usual defaults on ties.
+  function cheapest<T extends string>(labels: Record<T, string>, initial: T, cost: (key: T) => number) {
+    return (Object.keys(labels) as T[]).reduce((best, key) => cost(key) < cost(best) ? key : best, initial);
+  }
+  return {
+    transport: cheapest(TRANSPORT_LABELS, defaults.transport, mode => adjustPlanBudget(plan, mode, defaults.stay).total),
+    stay: cheapest(STAY_LABELS, defaults.stay, tier => adjustPlanBudget(plan, defaults.transport, tier).total),
+  };
+}
+
 export function buildGroupSplitMessage(
   input: TripInput,
   total: number,

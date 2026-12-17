@@ -9,7 +9,7 @@ import { Magnetic } from "@/components/Magnetic";
 import { RouteTimeline } from "@/components/RouteTimeline";
 import { BudgetAdjusterAndSplit, PackingChecklist, RouteModeStrip } from "@/components/TripEnhancements";
 import { PDF_UPGRADE_PRICE, type Grant, UNLOCK_PRICES, type UnlockPlan } from "@/lib/trip-unlock";
-import { adjustPlanBudget, readRecentTrips, saveRecentTrip, type StayTier, type TransportMode } from "@/lib/trip-tools";
+import { adjustPlanBudget, defaultTripOptions, readRecentTrips, saveRecentTrip, type StayTier, type TransportMode } from "@/lib/trip-tools";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Disclaimer } from "@/components/Disclaimer";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -224,10 +224,13 @@ function Planner() {
 
 function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: MockPlan; onEdit: () => void }) {
   const { language } = useLanguage();
-  const [transport, setTransport] = useState<TransportMode>("train");
-  const [stay, setStay] = useState<StayTier>("hotel");
+  const [chosenTransport, setTransport] = useState<TransportMode>();
+  const [chosenStay, setStay] = useState<StayTier>();
   const [paid, setPaid] = useState<{ grant: Grant; plan: MockPlan } | null>(null);
   const plan = paid?.plan ?? preview;
+  const defaults = defaultTripOptions(plan, input.style);
+  const transport = chosenTransport ?? defaults.transport;
+  const stay = chosenStay ?? defaults.stay;
   const adjusted = adjustPlanBudget(plan, transport, stay);
   const perDay = Math.round(adjusted.total / input.days);
   async function unlock(grant: Grant) {
