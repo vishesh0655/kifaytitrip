@@ -5,16 +5,22 @@ import { welcomeCopy } from "./welcome-copy";
 export type Language = "hinglish" | "en" | "hi";
 export const plannerCopy = {
   en: {
+    invalidPlace: "Enter a recognized place name, such as Delhi or Varanasi. Check the spelling and destination type.",
+    lookupFailed: "We couldn’t verify your route. Please try again.",
     intro: "Gemini uses your trip details to suggest a daily itinerary and estimate group costs.",
     offline: "Gemini is unavailable. This is a sample itinerary with offline estimates.",
     generated: "Planned with Gemini",
   },
   hinglish: {
+    invalidPlace: "Poora naam likhein, jaise Delhi ya Varanasi. Spelling aur destination type check karein.",
+    lookupFailed: "Route verify nahi hua. Dobara try karein.",
     intro: "Gemini aapki trip details se daily itinerary aur group ka budget estimate banata hai.",
     offline: "Gemini abhi available nahi hai. Yeh sample plan aur offline estimates hain.",
     generated: "Gemini se banaya gaya plan",
   },
   hi: {
+    invalidPlace: "जगह का पूरा नाम लिखें, जैसे दिल्ली या वाराणसी। वर्तनी और गंतव्य का प्रकार जाँचें।",
+    lookupFailed: "मार्ग की पुष्टि नहीं हो सकी। कृपया फिर से कोशिश करें।",
     intro: "Gemini आपकी यात्रा की जानकारी से हर दिन की योजना और समूह के खर्च का अनुमान बनाता है।",
     offline: "Gemini अभी उपलब्ध नहीं है। यह उदाहरण यात्रा योजना और ऑफ़लाइन खर्च का अनुमान है।",
     generated: "Gemini से बनी योजना",

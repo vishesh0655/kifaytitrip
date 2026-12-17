@@ -3,6 +3,11 @@ import type { Language } from "./language";
 import { CONTINGENCY_RATE, type TripInput } from "./mock-plan";
 
 const endpoint = "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/gemini-plan";
+export class UnknownPlace extends Error {
+  constructor(readonly fields: ("origin" | "destination" | "stopover")[]) {
+    super("Unrecognized place");
+  }
+}
 const text = z.string().trim().min(1).max(2000);
 const cost = z.number().int().min(0).max(100000000);
 const responseSchema = z.object({
@@ -22,6 +27,10 @@ export async function generateGeminiPlan(input: TripInput, language: Language) {
     body: JSON.stringify({ ...input, language }),
     signal: AbortSignal.timeout(72000),
   });
+  if (response.status === 422) {
+    const fields = z.array(z.enum(["origin", "destination", "stopover"])).nonempty();
+    throw new UnknownPlace(fields.parse((await response.json()).invalid));
+  }
   if (!response.ok) throw new Error("Gemini unavailable");
   const result = responseSchema.parse(await response.json());
   const { stays, transport, food, activities } = result.costs;

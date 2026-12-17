@@ -1,5 +1,7 @@
 # Kifayati Trip
 
+Place lookup uses the [GeoNames Gazetteer](https://www.geonames.org/) via [cities.json 1.1.67](https://www.npmjs.com/package/cities.json/v/1.1.67), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). City names are grouped by region with coordinates removed and selected aliases added.
+
 ## Deliver visitor notes to Telegram
 
 1. Create a bot using `/newbot` in [@BotFather](https://t.me/BotFather). Open the new bot in your own Telegram account and send it a message.

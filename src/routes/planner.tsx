@@ -14,9 +14,9 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { Disclaimer } from "@/components/Disclaimer";
 import { SiteFooter } from "@/components/SiteFooter";
 import { Button } from "@/components/ui/button";
-import { buildMockPlan, TRAVEL_STYLES, whatsappSummary, type MockPlan, type Scope, type TravelStyle, type TripInput } from "@/lib/mock-plan";
+import { TRAVEL_STYLES, whatsappSummary, type MockPlan, type Scope, type TravelStyle, type TripInput } from "@/lib/mock-plan";
 import { plannerSearch } from "@/lib/planner-search";
-import { generateGeminiPlan } from "@/lib/gemini";
+import { generateGeminiPlan, UnknownPlace } from "@/lib/gemini";
 import { plannerCopy, useLanguage } from "@/lib/language";
 
 export const Route = createFileRoute("/planner")({
@@ -68,14 +68,27 @@ function Planner() {
 
   async function generate(input: TripInput) {
     if (generating) return;
+    const shortNames = (["origin", "destination", "stopover"] as const).filter(field =>
+      !(field === "stopover" && !input.stopover) && (input[field].match(/\p{L}/gu)?.length ?? 0) < 2
+    );
+    if (shortNames.length) {
+      setErrors(Object.fromEntries(shortNames.map(field => [field, plannerCopy[language].invalidPlace])));
+      return;
+    }
+    setErrors({});
     setGenerating(true);
     setCopied(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
     try {
       const plan = await generateGeminiPlan(input, language);
+      setRecentTrips(saveRecentTrip(input));
       setResult({ input, plan });
-    } catch {
-      setResult({ input, plan: buildMockPlan(input) });
+    } catch (error) {
+      if (error instanceof UnknownPlace) {
+        setErrors(Object.fromEntries(error.fields.map(field => [field, plannerCopy[language].invalidPlace])));
+      } else {
+        setErrors({ route: plannerCopy[language].lookupFailed });
+      }
     } finally {
       setGenerating(false);
     }
@@ -93,7 +106,6 @@ function Planner() {
     setErrors(err);
     if (Object.keys(err).length) return;
     const input: TripInput = { ...form, destination: form.destination.trim().slice(0, 100), origin: form.origin.trim().slice(0, 100), stopover: form.stopover.trim().slice(0, 100), days, travellers, budget };
-    setRecentTrips(saveRecentTrip(input));
     void generate(input);
   }
 
@@ -116,7 +128,7 @@ function Planner() {
     URL.revokeObjectURL(url);
   }
 
-  const Err = ({ k }: { k: string }) => errors[k] ? <p className="mt-1 text-xs text-destructive">{errors[k]}</p> : null;
+  const Err = ({ k }: { k: string }) => errors[k] ? <p role="alert" className="mt-2 text-sm text-rose-200">{errors[k]}</p> : null;
 
   return (
     <main className="min-h-screen">
@@ -154,6 +166,7 @@ function Planner() {
               </div>
             )}
             <form noValidate onSubmit={submit} className="ticket mt-8 p-5 md:p-8 grid gap-5">
+              <Err k="route" />
               <div role="radiogroup" aria-label="Destination type" className="flex gap-2">
                 {(["place", "state", "country"] as Scope[]).map((s) => {
                   const active = form.scope === s;
@@ -186,6 +199,7 @@ function Planner() {
                 <div>
                   <label htmlFor="stopover" className="field-label">Stopover On The Way (Optional)</label>
                   <input id="stopover" className="field" maxLength={100} value={form.stopover} onChange={(e) => set("stopover", e.target.value)} placeholder="Chandigarh" />
+                  <Err k="stopover" />
                 </div>
               </div>
               <div className="grid gap-5 sm:grid-cols-3">
