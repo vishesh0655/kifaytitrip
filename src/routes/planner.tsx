@@ -168,6 +168,9 @@ function Planner() {
                 <label htmlFor="destination" className="field-label">{LABELS[form.scope]}</label>
                 <input id="destination" className="field" maxLength={100} value={form.destination} onChange={(e) => set("destination", e.target.value)} placeholder={form.scope === "place" ? "Manali" : form.scope === "state" ? "Rajasthan" : "Vietnam"} />
                 <Err k="destination" />
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {plannerCopy[language].villageTip}
+                </p>
               </div>
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>

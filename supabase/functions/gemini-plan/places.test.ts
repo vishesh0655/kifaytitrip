@@ -1,5 +1,11 @@
-import { expect, it } from "vitest";
-import { knownPlace } from "./places";
+import { readFileSync } from "node:fs";
+import { beforeAll, expect, it } from "vitest";
+import { matchFeature } from "./map";
+import { installDirectory, knownPlace, localMatch, locationParts } from "./places";
+
+beforeAll(async () => {
+  await installDirectory(new Uint8Array(readFileSync("data/villages.json.gz")).buffer);
+});
 
 it("accepts Gopeshwar to Ladakh with or without district and state qualifiers", () => {
   for (const place of ["Gopeshwar", "Gopeshwar, Chamoli", "Gopeshwar, Uttarakhand",
@@ -34,4 +40,23 @@ it("respects the selected destination type", () => {
   expect(knownPlace("India", "country")).toBe(true);
   expect(knownPlace("Kerala", "state")).toBe(true);
   expect(knownPlace("Varanasi", "country")).toBe(false);
+});
+
+it("resolves villages with optional hierarchy labels on one record", () => {
+  const full = "giratoli, adibadri, chamoli, uttarakhand, india";
+  for (const name of ["Giratoli", "Giratoli, Chamoli", "Village Giratoli, Tehsil Adibadri, Chamoli District, Uttarakhand, India"]) {
+    expect(localMatch(locationParts(name), "place")).toBe(full);
+  }
+  expect(knownPlace("Jaban, Ani, Kullu, Himachal Pradesh, India", "place")).toBe(true);
+  expect(knownPlace("Giratoli, Kullu, Uttarakhand", "place")).toBe(false);
+  expect(knownPlace("Giratoli, Chamoli, Himachal Pradesh", "place")).toBe(false);
+  expect(knownPlace("Jaban", "place")).toBe(false);
+});
+
+it("checks exact map names and supplied parents, excluding unrelated businesses", () => {
+  const props = { name: "Gopeshwar", county: "Chamoli Tehsil", state: "Uttarakhand", country: "India", osm_key: "place" };
+  expect(matchFeature(["gopeshwar", "chamoli"], props)).toBe("gopeshwar, chamoli, uttarakhand, india");
+  expect(matchFeature(["gopeshwar", "kullu"], props)).toBeNull();
+  expect(matchFeature(["gopeshwa"], props)).toBeNull();
+  expect(matchFeature(["gopeshwar"], { ...props, osm_key: "shop" })).toBeNull();
 });

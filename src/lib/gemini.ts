@@ -27,7 +27,7 @@ export async function generateGeminiPlan(input: TripInput, language: Language, g
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...input, language, grant }),
-    signal: AbortSignal.timeout(72000),
+    signal: AbortSignal.timeout(88000),
   });
   if (response.status === 422) {
     const fields = z.array(z.enum(["origin", "destination", "stopover"])).nonempty();

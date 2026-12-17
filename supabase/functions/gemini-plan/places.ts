@@ -1,6 +1,8 @@
 // GeoNames via cities.json 1.1.67 (CC BY 4.0), grouped by administrative region.
 import regions from "./regions.json" with { type: "json" };
 import india from "./india.json" with { type: "json" };
+import { gunzipSync } from "node:zlib";
+import { Buffer } from "node:buffer";
 
 function normalize(name: string) {
   return name.trim().toLowerCase().normalize("NFD")
@@ -43,7 +45,7 @@ for (const [state, names] of additions) {
 
 // Match qualifiers on the same record. A real district in a different
 // state must never make an unrelated locality valid.
-function indianPlace([name, ...qualifiers]: string[]) {
+export function indianPlace([name, ...qualifiers]: string[]) {
   if (!/^[a-z][a-z .'&-]*[a-z]$/.test(name) || name.length < 3) return false;
   if (qualifiers.at(-1) === "india") qualifiers.pop();
   if (qualifiers.length > 2) return false;
@@ -56,20 +58,107 @@ function indianPlace([name, ...qualifiers]: string[]) {
   });
 }
 
-export function knownPlace(value: string, scope: "place" | "state" | "country") {
-  const parts = value.split(",").map(part => {
-    const name = normalize(part);
-    return aliases.get(name) ?? name;
+type Scope = "place" | "state" | "country";
+
+export function component(value: string, index: number) {
+  let name = normalize(value).replace(/[’‘]/g, "'");
+  if (index === 0) name = name.replace(/^(?:village|vill\.?|gram|ग्राम|गाँव)\s+/, "");
+  else name = name.replace(/^(?:district|distt?\.?|state|tehsil|tahsil|taluk|taluka|जिला|ज़िला|तहसील)\s*[:.-]?\s+/, "")
+    .replace(/\s+(?:district|state|tehsil|tahsil|taluk|taluka|जिला|तहसील)$/, "");
+  return aliases.get(name) ?? name;
+}
+
+export function locationParts(value: string) {
+  const parts = value.split(/[,，،]/).map(component);
+  if (parts.length > 5 || parts.some(part => (part.match(/\p{L}/gu)?.length ?? 0) < 2 ||
+    !/^[\p{L}\p{M}\p{N} .&'()\/-]+$/u.test(part))) return [];
+  return parts;
+}
+
+// Each supplied qualifier must match a distinct level of the same hierarchy.
+export function matchesParents(parts: string[], parents: string[]) {
+  let next = 0;
+  for (const part of parts) {
+    const found = parents.indexOf(part, next);
+    if (found < 0) return false;
+    next = found + 1;
+  }
+  return true;
+}
+
+let villages: string[][] | undefined;
+let loading: Promise<void> | undefined;
+const revision = "1f8d596d21a2b206a3cdf2633a364ee12a18c505";
+
+export async function installDirectory(data: ArrayBuffer) {
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  if (Buffer.from(digest).toString("hex") !== "bcd6bdcff5eb47551de9b38a81ee9e72c706cff879efc5d014779593e9d6e54f") {
+    throw new Error("Village directory checksum mismatch");
+  }
+  villages = JSON.parse(gunzipSync(new Uint8Array(data)).toString());
+}
+
+async function downloadDirectory() {
+  const response = await fetch("https://raw.githubusercontent.com/vishesh0655/kifaytitrip/" + revision + "/data/villages.json.gz",
+    { signal: AbortSignal.timeout(5500) });
+  if (!response.ok) throw new Error("Village directory unavailable");
+  await installDirectory(await response.arrayBuffer());
+}
+
+export function loadDirectory() {
+  return loading ??= downloadDirectory().catch(error => {
+    loading = undefined;
+    throw error;
   });
-  if (parts.length > 4 || parts.some(part => (part.match(/\p{L}/gu)?.length ?? 0) < 2)) return false;
+}
+
+export function villageMatches([name, ...parents]: string[]) {
+  if (!villages) return [];
+  const matches = new Set<string>();
+  const needle = "|" + name + "|";
+  for (const [state, district, tehsil, names] of villages) {
+    const village = names.includes(needle);
+    if (!village && name !== tehsil && name !== district) continue;
+    const hierarchy = [tehsil, district, state, "india"];
+    if (!matchesParents(parents, hierarchy.slice(village ? 0 : name === tehsil ? 1 : 2))) continue;
+    const levels = name === district ? [district, state] : [name, tehsil, district, state];
+    matches.add([...new Set(levels), "india"].join(", "));
+    if (matches.size === 2) break;
+  }
+  return [...matches];
+}
+
+export function directoryMatch(parts: string[], scope: Scope) {
+  if (!parts.length) return false;
   const [name, area, country] = parts;
   if (scope === "country") return parts.length === 1 && countries.has(name);
-  if (!area) return states.has(name) || (scope === "place" && (places.has(name) || indianPlace(parts)));
-  if (scope === "place" && indianPlace(parts)) return true;
+  if (!area) return states.has(name) || (scope === "place" && places.has(name));
   if (parts.length > 3) return false;
   return byRegion.some(row => {
     if (country ? country !== row.nation || area !== row.region : area !== row.region && area !== row.nation)
       return false;
     return name === row.region || (scope === "place" && row.cities.includes(name));
   });
+}
+
+export function localMatch(parts: string[], scope: Scope): string | null | undefined {
+  const known = directoryMatch(parts, scope);
+  if (known && (parts.length > 1 || scope !== "place" || states.has(parts[0]) ||
+    byRegion.some(row => row.nation === "india" && row.cities.includes(parts[0])))) return parts.join(", ");
+  if (scope !== "place" || !parts.length) return null;
+  if (parts.length === 1 && india.some(([, district]) => district === parts[0])) return parts[0];
+  if (["auli", "valley of flowers", "hemkund sahib", "badrinath"].includes(parts[0]) &&
+    matchesParents(parts.slice(1), ["chamoli", "uttarakhand", "india"])) {
+    return parts[0] + ", chamoli, uttarakhand, india";
+  }
+  if (!villages) return undefined;
+  const matches = villageMatches(parts);
+  // Empty string means the visitor needs to specify a district or tehsil.
+  if (matches.length > 1) return "";
+  if (matches.length === 1) return matches[0];
+  return known || indianPlace(parts) ? parts.join(", ") : null;
+}
+
+export function knownPlace(value: string, scope: Scope) {
+  return !!localMatch(locationParts(value), scope);
 }

@@ -1,6 +1,7 @@
 import { z } from "npm:zod@3.25.76";
 import { tripKey, verifyGrant } from "../_shared/access.ts";
-import { knownPlace } from "./places.ts";
+import { mapLookup } from "./map.ts";
+import { indianPlace, loadDirectory, localMatch, locationParts } from "./places.ts";
 
 const location = z.string().trim().max(100);
 const tripSchema = z.object({
@@ -58,11 +59,6 @@ Deno.serve(async (request) => {
   const input = tripSchema.safeParse(body);
   if (!input.success) return fail(400);
   const trip = input.data;
-  const invalid = (["origin", "destination", "stopover"] as const).filter(field => {
-    if (!trip[field] && field !== "destination") return false;
-    return !knownPlace(trip[field], field === "destination" ? trip.scope : "place");
-  });
-  if (invalid.length) return Response.json({ invalid }, { status: 422, headers });
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) return fail(503);
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "anonymous";
@@ -78,6 +74,36 @@ Deno.serve(async (request) => {
     if (!proof.success || !await verifyGrant(proof.data, await tripKey(trip), Deno.env.get("RAZORPAY_KEY_SECRET") ?? ""))
       return fail(403);
   }
+  const invalid: string[] = [];
+  const verifiedLocations: Record<string, string> = {};
+  const mapEndpoint = Deno.env.get("PHOTON_URL");
+  let directoryDown = false;
+  for (const field of ["origin", "destination", "stopover"] as const) {
+    if (!trip[field] && field !== "destination") continue;
+    const scope = field === "destination" ? trip.scope : "place";
+    const parts = locationParts(trip[field]);
+    let match = localMatch(parts, scope);
+    if (match === undefined && !directoryDown) {
+      try {
+        await loadDirectory();
+        match = localMatch(parts, scope);
+      } catch {
+        directoryDown = true;
+      }
+    }
+    if (match === undefined && indianPlace(parts)) match = parts.join(", ");
+    if (match == null && parts.length && scope === "place" && mapEndpoint) {
+      try {
+        match = await mapLookup(parts, mapEndpoint);
+      } catch {
+        return fail(503);
+      }
+    }
+    if (!match && directoryDown) return fail(503);
+    if (!match) invalid.push(field);
+    else verifiedLocations[field] = match;
+  }
+  if (invalid.length) return Response.json({ invalid }, { status: 422, headers });
   const preview = object({
     costs: object({ transport: amount, stays: amount, other: amount }),
     days: { type: "array", minItems: Math.ceil(trip.days / 2), maxItems: Math.ceil(trip.days / 2),
@@ -105,6 +131,7 @@ Deno.serve(async (request) => {
   ].join(" ") : [
     `Give only the first ${countDays} days of this ${trip.days}-day trip, in order, with morning, afternoon and evening activities. Include any outbound stopover. Do not schedule the return early.`,
     "costs.other is combined food and activities for every day of the full trip.",
+    "Use verifiedLocations for geographic context. For small villages use known nearby transit hubs, identify transfers and avoid inventing attractions or direct services.",
     trip.origin ? "" : "List three highlights with a brief reason and best season in the requested language.",
     ].join(" "),
   ].join(" ");
@@ -115,7 +142,7 @@ Deno.serve(async (request) => {
       signal: AbortSignal.timeout(65000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: instructions }] },
-        contents: [{ role: "user", parts: [{ text: JSON.stringify(trip) }] }],
+        contents: [{ role: "user", parts: [{ text: JSON.stringify({ ...trip, verifiedLocations }) }] }],
         generationConfig: {
           responseMimeType: "application/json",
           responseJsonSchema: schema,
