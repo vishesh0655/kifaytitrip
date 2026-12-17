@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { motion, useScroll, useSpring } from "motion/react";
-import { ArrowRight, ArrowDown, Sparkles, MapPin, CalendarDays, Wallet, MessageCircle, Route as RouteIcon, Zap, Check, Share2, Compass } from "lucide-react";
+import { ArrowRight, ArrowDown, Sparkles, MapPin, CalendarDays, Wallet, MessageCircle, Route as RouteIcon, Zap, Check, Share2 } from "lucide-react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { BackwaterPhoto } from "@/components/BackwaterPhoto";
 import { Magnetic } from "@/components/Magnetic";
@@ -132,8 +132,7 @@ function Home() {
         <div className="hero-shade" />
         <div className="hero-inner mx-auto max-w-6xl px-6">
           <div className="max-w-2xl">
-            <p data-hero-stagger className="hero-eyebrow"><Compass className="size-4 text-primary" /> {c.eyebrow}</p>
-            <p data-hero-stagger className="hero-brand font-display">Kifayati Trip</p>
+            <p data-hero-stagger className="hero-eyebrow"> {c.eyebrow}</p>
             <h1 data-hero-stagger id="welcome-title" className="hero-title font-display">{c.title}<span>{c.titleEnd}</span></h1>
             <p data-hero-stagger className="hero-subtitle">{c.subtitle}</p>
             <div data-hero-stagger className="mt-7 flex flex-wrap items-center gap-3">
@@ -145,12 +144,11 @@ function Home() {
             <p data-hero-stagger className="hero-reassurance mt-5"><Check className="size-4 text-primary" /> {c.noLogin}</p>
           </div>
           <div data-hero-meta className="hero-location liquid-glass rounded-xl px-4 py-3"><MapPin className="size-4 shrink-0 text-primary" /><div><strong>{c.photoLabel}</strong><p>{c.photoSub}</p></div></div>
-          <div data-hero-meta className="floating-stamp"><Sparkles className="size-4" /><span>{c.destinations}</span></div>
         </div>
       </section>
       <section className="quick-section mx-auto max-w-5xl px-5" aria-label={c.quickTitle}>
         <motion.form
-          initial={{ opacity: 0, y: 18 }}
+          initial={{ y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
           className="quick-bar"
@@ -165,7 +163,7 @@ function Home() {
         <div className="quick-trust"><span><Zap className="size-4" />{c.free}</span><span><Check className="size-4" />{c.estimated}</span></div>
       </section>
       <section className="welcome-features mx-auto max-w-6xl px-5 py-14 md:py-16">
-        <div className="mb-8 text-center"><p className="welcome-kicker">KIFAYATI TRIP</p><h2 className="mt-2 font-display text-3xl md:text-4xl">{c.featuresTitle}</h2><p className="mt-3 text-welcome-muted">{c.featuresSubtitle}</p></div>
+        <div className="mb-8 text-center"><h2 className="mt-2 font-display text-3xl md:text-4xl">{c.featuresTitle}</h2><p className="mt-3 text-welcome-muted">{c.featuresSubtitle}</p></div>
         <div data-features-grid className="grid gap-5 md:grid-cols-3">
           {icons.map((Icon, i) => (
             <motion.article
@@ -178,7 +176,6 @@ function Home() {
               <div className={`feature-icon feature-icon-${i}`}><Icon className="size-6" /></div>
               <h3 className="mt-5 font-display text-xl">{c.featureTitles[i]}</h3>
               <p className="mt-3 text-sm leading-7 text-welcome-muted">{c.featureBodies[i]}</p>
-              <span className="feature-index">0{i + 1}</span>
             </motion.article>
           ))}
         </div>

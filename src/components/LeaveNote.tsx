@@ -64,7 +64,7 @@ export function LeaveNote() {
       if (value) { setConfirmation(''); setError(''); }
     }}>
       <DialogTrigger asChild>
-        <Button className="fixed bottom-5 right-4 z-40 h-12 gap-2 rounded-lg border-2 border-foreground px-4 font-semibold sm:bottom-6 sm:right-6">
+        <Button className="note-trigger fixed bottom-5 right-4 z-40 h-12 gap-2 rounded-lg border-2 border-foreground px-4 font-semibold sm:bottom-6 sm:right-6">
           <MessageSquare aria-hidden="true" /> <span>leave us a note</span>
         </Button>
       </DialogTrigger>

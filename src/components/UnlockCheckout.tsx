@@ -114,7 +114,7 @@ export function UnlockCheckout({ open, plan, amount, destination, upgrade = fals
           emi: false,
           paylater: false,
         },
-        theme: { color: "#d97706" },
+        theme: { color: "#1662bd" },
         modal: {
           ondismiss: () => {
             setRzpOpen(false);
