@@ -124,8 +124,8 @@ function Planner() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
           >
-            <span className="chip">Kifayati Trip 🙏</span>
-            <h1 className="mt-6 font-display text-5xl md:text-6xl leading-[0.95]">Plan my yatra</h1>
+            <span className="chip">{t.tripPlanner}</span>
+            <h1 className="mt-6 font-display text-5xl md:text-6xl leading-[0.95]">{plannerCopy[language].heading}</h1>
             <p className="mt-4 text-muted-foreground text-lg">{plannerCopy[language].intro}</p>
             {recentTrips.length > 0 && (
               <div className="mt-6 flex flex-wrap items-center gap-2">

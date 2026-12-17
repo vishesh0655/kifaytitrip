@@ -1,3 +1,4 @@
+import { useLiquidGlass } from "@/hooks/use-liquid-glass";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
@@ -36,6 +37,10 @@ function Home() {
   const [days, setDays] = useState("5");
   const [copied, setCopied] = useState(false);
   const pageRef = useRef<HTMLElement>(null);
+  const [scene, setScene] = useState(0);
+  const lens = useRef<HTMLDivElement>(null);
+  useLiquidGlass(lens, { scale: -32, borderRadius: 26, blur: 8, saturation: 1.4 });
+  const views = [backwaters, mountains, taj];
   const popular = useRef<HTMLElement>(null);
   const icons = [RouteIcon, Wallet, MessageCircle];
 
@@ -128,39 +133,54 @@ function Home() {
       <motion.div className="scroll-progress-bar" style={{ scaleX }} aria-hidden="true" />
       <SiteHeader />
       <section className="welcome-hero" aria-labelledby="welcome-title">
-        <BackwaterPhoto />
+        <div className="scene-layer" aria-hidden={scene !== 0} data-active={scene === 0}><BackwaterPhoto active={scene === 0} /></div>
+        {views.slice(1).map((photo, i) => (
+          <div key={photo} className="scene-layer" data-active={scene === i + 1}>
+            <img src={photo} alt="" className="hero-photo" />
+          </div>
+        ))}
         <div className="hero-shade" />
         <div className="hero-inner mx-auto max-w-6xl px-6">
           <div className="max-w-2xl">
             <p data-hero-stagger className="hero-eyebrow"> {c.eyebrow}</p>
-            <h1 data-hero-stagger id="welcome-title" className="hero-title font-display">{c.title}<span>{c.titleEnd}</span></h1>
+            <h1 data-hero-stagger id="welcome-title" className="hero-title">{c.title} <span>{c.titleEnd}</span></h1>
             <p data-hero-stagger className="hero-subtitle">{c.subtitle}</p>
-            <div data-hero-stagger className="mt-7 flex flex-wrap items-center gap-3">
-              <Magnetic>
-                <Button asChild className="welcome-cta btn-shine h-12 px-6 text-sm"><Link to="/planner" search={{ destination: "", days: 5 }}>{c.start}<ArrowRight /></Link></Button>
-              </Magnetic>
-              <Button variant="ghost" className="hero-secondary h-12 px-4 rounded-full" onClick={() => popular.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>{c.explore}<ArrowDown /></Button>
-            </div>
-            <p data-hero-stagger className="hero-reassurance mt-5"><Check className="size-4 text-primary" /> {c.noLogin}</p>
+            <button type="button" data-hero-stagger className="explore-link" onClick={() => popular.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>
+              <ArrowDown size={18} />{c.explore}
+            </button>
           </div>
-          <div data-hero-meta className="hero-location liquid-glass rounded-xl px-4 py-3"><MapPin className="size-4 shrink-0 text-primary" /><div><strong>{c.photoLabel}</strong><p>{c.photoSub}</p></div></div>
+          <div data-hero-meta className="scene-picker" ref={lens}
+            onPointerMove={event => {
+              if (event.pointerType !== "mouse") return;
+              const box = event.currentTarget.getBoundingClientRect();
+              event.currentTarget.style.setProperty("--glint", (event.clientX - box.left) + "px");
+            }} role="group" aria-label={c.scenes}>
+            <div className="scene-caption" aria-live="polite"><MapPin size={16} />{c.views[scene]}<span>0{scene+1} / 03</span></div>
+            <div className="scene-strip">
+              {views.map((photo, i) => (
+                <button key={photo} type="button" aria-label={c.views[i]} aria-pressed={scene === i} onClick={() => setScene(i)}>
+                  <img src={photo} alt="" />
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-      </section>
-      <section className="quick-section mx-auto max-w-5xl px-5" aria-label={c.quickTitle}>
-        <motion.form
-          initial={{ y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
-          className="quick-bar"
-          onSubmit={(e) => { e.preventDefault(); navigate({ to: "/planner", search: { destination: destination.trim(), days: Number(days) } }); }}
-        >
-          <div className="quick-field"><MapPin className="size-5 text-welcome-teal" /><div className="min-w-0 flex-1"><label htmlFor="quick-destination">{c.where}</label><input id="quick-destination" required maxLength={100} value={destination} onChange={(e) => setDestination(e.target.value)} placeholder={c.placeholder} /></div></div>
-          <div className="quick-field quick-days"><CalendarDays className="size-5 text-welcome-teal" /><div><label htmlFor="quick-days">{c.days}</label><select id="quick-days" value={days} onChange={(e) => setDays(e.target.value)}>{[3,4,5,7,10,14].map((n) => <option key={n} value={n}>{n} {c.nights}</option>)}</select></div></div>
-          <Magnetic className="w-full md:w-auto">
-            <Button type="submit" className="welcome-cta btn-shine h-12 w-full px-6 md:w-auto"><Sparkles />{c.generate}<ArrowRight /></Button>
-          </Magnetic>
-        </motion.form>
-        <div className="quick-trust"><span><Zap className="size-4" />{c.free}</span><span><Check className="size-4" />{c.estimated}</span></div>
+        <section className="quick-section mx-auto max-w-6xl px-5" aria-label={c.quickTitle}>
+          <motion.form
+            initial={{ y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            className="quick-bar"
+            onSubmit={(e) => { e.preventDefault(); navigate({ to: "/planner", search: { destination: destination.trim(), days: Number(days) } }); }}
+          >
+            <div className="quick-field"><MapPin className="size-5 text-welcome-teal" /><div className="min-w-0 flex-1"><label htmlFor="quick-destination">{c.where}</label><input id="quick-destination" required maxLength={100} value={destination} onChange={(e) => setDestination(e.target.value)} placeholder={c.placeholder} /></div></div>
+            <div className="quick-field quick-days"><CalendarDays className="size-5 text-welcome-teal" /><div><label htmlFor="quick-days">{c.days}</label><select id="quick-days" value={days} onChange={(e) => setDays(e.target.value)}>{[3,4,5,7,10,14].map((n) => <option key={n} value={n}>{n} {c.nights}</option>)}</select></div></div>
+            <Magnetic className="w-full md:w-auto">
+              <Button type="submit" className="welcome-cta btn-shine h-12 w-full px-6 md:w-auto"><Sparkles />{c.generate}<ArrowRight /></Button>
+            </Magnetic>
+          </motion.form>
+          <div className="quick-trust"><span><Zap className="size-4" />{c.free}</span><span><Check className="size-4" />{c.estimated}</span></div>
+        </section>
       </section>
       <section className="welcome-features mx-auto max-w-6xl px-5 py-14 md:py-16">
         <div className="mb-8 text-center"><h2 className="mt-2 font-display text-3xl md:text-4xl">{c.featuresTitle}</h2><p className="mt-3 text-welcome-muted">{c.featuresSubtitle}</p></div>
