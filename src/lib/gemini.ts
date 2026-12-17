@@ -1,3 +1,4 @@
+import type { TransportMode, StayTier } from "./trip-tools";
 import type { Grant } from "./trip-unlock";
 import { z } from "zod";
 import type { Language } from "./language";
@@ -12,7 +13,7 @@ export class UnknownPlace extends Error {
 const text = z.string().trim().min(1).max(2000);
 const cost = z.number().int().min(0).max(100000000);
 const responseSchema = z.object({
-  options: z.object({ bus: cost, flight: cost, hostel: cost, homestay: cost, resort: cost }),
+  options: z.object({ bus: cost, flight: cost, car: cost, bike: cost, tent: cost, friends: z.literal(0), hostel: cost, homestay: cost, resort: cost }),
   summary: text,
   costs: z.object({ stays: cost, transport: cost, food: cost, activities: cost }),
   spots: z.array(z.object({ name: text, why: text, bestTime: text })).length(3),
@@ -22,11 +23,12 @@ const responseSchema = z.object({
   })),
 });
 
-export async function generateGeminiPlan(input: TripInput, language: Language, grant?: Grant) {
+export async function generateGeminiPlan(input: TripInput, language: Language, grant?: Grant,
+  preferences?: { transport: TransportMode; stay?: StayTier; notes: string }) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...input, language, grant }),
+    body: JSON.stringify({ ...input, language, grant, preferences }),
     signal: AbortSignal.timeout(88000),
   });
   if (response.status === 422) {

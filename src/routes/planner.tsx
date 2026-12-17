@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Copy, Pencil, Share2, Check, Lock, History } from "lucide-react";
+import { Sparkles, Copy, Pencil, Share2, Check, Lock, History } from "lucide-react";
 import { toast } from "sonner";
 import { UnlockCheckout } from "@/components/UnlockCheckout";
 import { AnimatedInr } from "@/components/AnimatedNumber";
@@ -226,16 +226,45 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
   const { language } = useLanguage();
   const [chosenTransport, setTransport] = useState<TransportMode>();
   const [chosenStay, setStay] = useState<StayTier>();
-  const [paid, setPaid] = useState<{ grant: Grant; plan: MockPlan } | null>(null);
-  const plan = paid?.plan ?? preview;
+  const labels = plannerCopy[language];
+  const [plan, setPlan] = useState(preview);
+  const [grant, setGrant] = useState<Grant | null>(null);
+  const [notes, setNotes] = useState("");
+  const [updating, setUpdating] = useState(false);
+  const [applied, setApplied] = useState("");
+  const [failed, setFailed] = useState(false);
   const defaults = defaultTripOptions(plan, input.style);
   const transport = chosenTransport ?? defaults.transport;
   const stay = chosenStay ?? defaults.stay;
   const adjusted = adjustPlanBudget(plan, transport, stay);
   const perDay = Math.round(adjusted.total / input.days);
-  async function unlock(grant: Grant) {
-    const full = paid?.plan ?? await generateGeminiPlan(input, language, grant);
-    setPaid({ grant, plan: full });
+  const preferences = { transport, ...(input.days > 1 ? { stay } : {}), notes: notes.trim() };
+  const selection = JSON.stringify(preferences);
+  async function updateItinerary() {
+    setUpdating(true);
+    setFailed(false);
+    try {
+      const next = await generateGeminiPlan(input, language, grant ?? undefined, preferences);
+      setPlan(next);
+      setTransport(transport);
+      setStay(stay);
+      setApplied(selection);
+    } catch {
+      setFailed(true);
+    } finally {
+      setUpdating(false);
+    }
+  }
+  async function unlock(proof: Grant) {
+    if (!grant) {
+      const next = await generateGeminiPlan(input, language, proof, preferences);
+      setPlan(next);
+      setTransport(transport);
+      setStay(stay);
+      setApplied(selection);
+      setFailed(false);
+    }
+    setGrant(proof);
   }
   const ratio = Math.min(adjusted.total / input.budget, 1.5);
   const over = adjusted.total > input.budget;
@@ -267,7 +296,8 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
         </div>
       </div>
 
-      <Unlockable grant={paid?.grant ?? null} unlock={unlock} input={input}
+      <fieldset disabled={updating} aria-busy={updating} className="min-w-0">
+      <Unlockable grant={grant} unlock={unlock} input={input}
         plan={{ ...plan, ...adjusted, perDay, dayList: plan.dayList.map(d => ({ ...d, spend: perDay })) }} onEdit={onEdit}>
         <BudgetAdjusterAndSplit
           input={input}
@@ -278,8 +308,21 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
           onTransportChange={setTransport}
           onStayChange={setStay}
         />
-        {paid && <RouteModeStrip input={input} />}
+        <div className="ticket liquid-glass grid gap-3 p-5 md:p-6">
+          <label htmlFor="trip-notes" className="font-display text-xl">{labels.otherPreferences}</label>
+          <textarea id="trip-notes" rows={3} maxLength={300} className="field h-auto resize-y py-3"
+            value={notes} onChange={event => setNotes(event.target.value)}
+            placeholder={labels.preferencesExample} aria-describedby="update-hint" />
+          <p id="update-hint" className="text-sm text-muted-foreground">{labels.refreshHint}</p>
+          <Button type="button" className="btn-shine min-h-11" onClick={updateItinerary}
+            disabled={updating || applied === selection}>
+            <Sparkles />{updating ? labels.refreshingTrip : applied === selection ? labels.refreshedTrip : labels.refreshTrip}
+          </Button>
+          {failed && <p role="alert" className="text-sm text-destructive">{labels.refreshError}</p>}
+        </div>
+        {grant && <RouteModeStrip input={input} />}
       </Unlockable>
+      </fieldset>
     </motion.div>
   );
 }

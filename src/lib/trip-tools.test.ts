@@ -39,7 +39,7 @@ const sampleInput: TripInput = {
 describe("trip tools", () => {
   it("uses the cheapest quoted combination only for Budget trips", () => {
     const plan = buildMockPlan(sampleInput);
-    plan.options = { bus: 500, flight: 9000, hostel: 2000, homestay: 800, resort: 10000 };
+    plan.options = { car: 100, bike: 50, tent: 25, friends: 0, bus: 500, flight: 9000, hostel: 2000, homestay: 800, resort: 10000 };
     expect(defaultTripOptions(plan, "Budget")).toEqual({ transport: "bus", stay: "homestay" });
     expect(defaultTripOptions(plan, "Comfort")).toEqual({ transport: "train", stay: "hotel" });
     plan.options.flight = 400;
@@ -47,10 +47,19 @@ describe("trip tools", () => {
     expect(defaultTripOptions(plan, "Budget")).toEqual({ transport: "flight", stay: "hostel" });
   });
 
+  it("uses vehicle and campsite quotes and charges no rent at a friend's home", () => {
+    const plan = buildMockPlan(sampleInput);
+    plan.options = { car: 4500, bike: 2100, tent: 1800, friends: 0, bus: 5000, flight: 10000, hostel: 3000, homestay: 6000, resort: 12000 };
+    const camp = adjustPlanBudget(plan, "car", "tent");
+    const hosted = adjustPlanBudget(plan, "bike", "friends");
+    expect(camp.total - hosted.total).toBe(4704);
+    expect(hosted.expenses.find(e => e.key === "stays")?.amount).toBe(0);
+  });
+
   it("keeps the usual choices when all estimates are tied", () => {
     const plan = buildMockPlan(sampleInput);
     plan.expenses.forEach(item => { item.amount = 0; });
-    plan.options = { bus: 0, flight: 0, hostel: 0, homestay: 0, resort: 0 };
+    plan.options = { car: 100, bike: 50, tent: 25, friends: 0, bus: 0, flight: 0, hostel: 0, homestay: 0, resort: 0 };
     expect(defaultTripOptions(plan, "Budget")).toEqual({ transport: "train", stay: "hotel" });
     plan.expenses.find(item => item.key === "transport")!.amount = 1000;
     plan.options.flight = 2000;
@@ -59,7 +68,7 @@ describe("trip tools", () => {
 
   it("uses group quotes and recalculates the buffer without changing the original", () => {
     const plan = buildMockPlan(sampleInput);
-    plan.options = { bus: 5000, flight: 22000, hostel: 6000, homestay: 9000, resort: 25000 };
+    plan.options = { car: 100, bike: 50, tent: 25, friends: 0, bus: 5000, flight: 22000, hostel: 6000, homestay: 9000, resort: 25000 };
     const original = structuredClone(plan);
     const bus = adjustPlanBudget(plan, "bus", "hostel");
     const flight = adjustPlanBudget(plan, "flight", "homestay");

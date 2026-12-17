@@ -1,12 +1,14 @@
 import { CONTINGENCY_RATE, type MockPlan, type TripInput } from "./mock-plan";
 
-export type TransportMode = "train" | "bus" | "flight";
-export type StayTier = "hostel" | "homestay" | "hotel" | "resort";
+export type TransportMode = "train" | "bus" | "flight" | "car" | "bike";
+export type StayTier = "hostel" | "homestay" | "hotel" | "resort" | "tent" | "friends";
 
 export const TRANSPORT_LABELS: Record<TransportMode, string> = {
   train: "Train / Sleeper",
   bus: "AC Volvo Bus",
   flight: "Flight",
+  car: "Personal car",
+  bike: "Personal motorbike",
 };
 
 export const STAY_LABELS: Record<StayTier, string> = {
@@ -14,15 +16,17 @@ export const STAY_LABELS: Record<StayTier, string> = {
   homestay: "Homestay",
   hotel: "3★ Hotel",
   resort: "Boutique Stay",
+  tent: "Tent",
+  friends: "Friend’s home",
 };
 
-const TRANSPORT_MULTIPLIER: Record<TransportMode, number> = {
+const TRANSPORT_MULTIPLIER: Record<Exclude<TransportMode, "car" | "bike">, number> = {
   train: 1,
   bus: 1.25,
   flight: 2.35,
 };
 
-const STAY_MULTIPLIER: Record<StayTier, number> = {
+const STAY_MULTIPLIER: Record<Exclude<StayTier, "tent" | "friends">, number> = {
   hostel: 0.55,
   homestay: 0.78,
   hotel: 1,
@@ -37,11 +41,11 @@ export function adjustPlanBudget(
   const expenses = plan.expenses.map((item) => {
     if (item.key === "transport") {
       const quote = transport === "train" ? item.amount : plan.options?.[transport];
-      return { ...item, label: TRANSPORT_LABELS[transport], amount: quote ?? Math.round(item.amount * TRANSPORT_MULTIPLIER[transport]) };
+      return { ...item, label: TRANSPORT_LABELS[transport], amount: quote ?? (transport === "car" || transport === "bike" ? item.amount : Math.round(item.amount * TRANSPORT_MULTIPLIER[transport])) };
     }
     if (item.key === "stays") {
       const quote = stay === "hotel" ? item.amount : plan.options?.[stay];
-      return { ...item, label: STAY_LABELS[stay], amount: quote ?? Math.round(item.amount * STAY_MULTIPLIER[stay]) };
+      return { ...item, label: STAY_LABELS[stay], amount: stay === "friends" ? 0 : quote ?? (stay === "tent" ? item.amount : Math.round(item.amount * STAY_MULTIPLIER[stay])) };
     }
     return { ...item };
   });
@@ -53,16 +57,16 @@ export function adjustPlanBudget(
 }
 
 export function defaultTripOptions(plan: MockPlan, style: TripInput["style"]) {
-  const defaults: { transport: TransportMode; stay: StayTier } = { transport: "train", stay: "hotel" };
+  const defaults = { transport: "train", stay: "hotel" } as const;
   if (style !== "Budget") return defaults;
 
-  // Compare the same totals the planner shows, keeping the usual defaults on ties.
-  function cheapest<T extends string>(labels: Record<T, string>, initial: T, cost: (key: T) => number) {
+  // Personal vehicles, camping and free lodging require explicit consent.
+  function cheapest<T extends string>(labels: Record<T, number>, initial: T, cost: (key: T) => number) {
     return (Object.keys(labels) as T[]).reduce((best, key) => cost(key) < cost(best) ? key : best, initial);
   }
   return {
-    transport: cheapest(TRANSPORT_LABELS, defaults.transport, mode => adjustPlanBudget(plan, mode, defaults.stay).total),
-    stay: cheapest(STAY_LABELS, defaults.stay, tier => adjustPlanBudget(plan, defaults.transport, tier).total),
+    transport: cheapest(TRANSPORT_MULTIPLIER, defaults.transport, mode => adjustPlanBudget(plan, mode, defaults.stay).total),
+    stay: cheapest(STAY_MULTIPLIER, defaults.stay, tier => adjustPlanBudget(plan, defaults.transport, tier).total),
   };
 }
 

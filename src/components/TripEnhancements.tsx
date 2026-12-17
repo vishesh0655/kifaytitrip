@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Bus, Check, CheckSquare, Copy, ExternalLink, MapPin, Plane, Square, Train, Users } from "lucide-react";
+import { Bike, Car, Bus, Check, CheckSquare, Copy, ExternalLink, MapPin, Plane, Square, Train, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { AnimatedInr } from "@/components/AnimatedNumber";
@@ -97,6 +97,8 @@ export function BudgetAdjusterAndSplit({
     train: Train,
     bus: Bus,
     flight: Plane,
+    car: Car,
+    bike: Bike,
   };
 
   async function copySplit() {
