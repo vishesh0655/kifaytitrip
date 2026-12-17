@@ -1,5 +1,7 @@
 # Kifayati Trip
 
+Indian locality and district matching uses the [GeoNames India postal directory](https://download.geonames.org/export/zip/IN.zip) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Extract IN.txt and run `node scripts/build-india-places.mjs path/to/IN.txt` to regenerate the normalized district groups. The generator removes postal suffixes and maps Leh and Kargil to Ladakh.
+
 Place lookup uses the [GeoNames Gazetteer](https://www.geonames.org/) via [cities.json 1.1.67](https://www.npmjs.com/package/cities.json/v/1.1.67), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). City names are grouped by region with coordinates removed and selected aliases added.
 
 ## Deliver visitor notes to Telegram
