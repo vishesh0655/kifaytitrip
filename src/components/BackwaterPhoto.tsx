@@ -5,14 +5,14 @@ import photo from "@/assets/india-backwaters.jpg";
 const water = "M0 177 L148 178 L206 184 L303 187 L304 206 " +
   "Q423 230 562 232 Q590 222 599 199 L640 200 V341 H0 Z";
 
-export function BackwaterPhoto() {
+export function BackwaterPhoto({ active = true }: { active?: boolean }) {
   const image = useRef<HTMLImageElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = overlay.current;
     const still = image.current;
-    if (!canvas || !still) return;
+    if (!active || !canvas || !still) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -65,7 +65,7 @@ export function BackwaterPhoto() {
       motion.removeEventListener("change", update);
       document.removeEventListener("visibilitychange", update);
     };
-  }, []);
+  }, [active]);
 
   return <>
     <img ref={image} src={photo} width={1920} height={1024} className="hero-photo" fetchPriority="high"
