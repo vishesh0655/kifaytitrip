@@ -45,7 +45,6 @@ function Planner() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [result, setResult] = useState<{ input: TripInput; plan: MockPlan } | null>(null);
   const [recentTrips, setRecentTrips] = useState<TripInput[]>([]);
-  const [copied, setCopied] = useState(false);
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   useEffect(() => {
@@ -77,7 +76,6 @@ function Planner() {
     }
     setErrors({});
     setGenerating(true);
-    setCopied(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
     try {
       const plan = await generateGeminiPlan(input, language);
@@ -107,25 +105,6 @@ function Planner() {
     if (Object.keys(err).length) return;
     const input: TripInput = { ...form, destination: form.destination.trim().slice(0, 100), origin: form.origin.trim().slice(0, 100), stopover: form.stopover.trim().slice(0, 100), days, travellers, budget };
     void generate(input);
-  }
-
-  async function copy() {
-    if (!result) return;
-    await navigator.clipboard.writeText(whatsappSummary(result.input, result.plan));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  async function share() {
-    if (!result) return;
-    const text = whatsappSummary(result.input, result.plan);
-    if (navigator.share) {
-      try { await navigator.share({ title: "My Kifayati Trip plan", text }); return; } catch { return; }
-    }
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = "kifayati-trip-plan.txt"; a.click();
-    URL.revokeObjectURL(url);
   }
 
   const Err = ({ k }: { k: string }) => errors[k] ? <p role="alert" className="mt-2 text-sm text-rose-200">{errors[k]}</p> : null;
@@ -231,7 +210,7 @@ function Planner() {
             </form>
           </motion.div>
         ) : (
-          <Result {...result} copied={copied} onCopy={copy} onShare={share} onEdit={() => setResult(null)} />
+          <Result {...result} onEdit={() => setResult(null)} />
         )}
       </section>
       <Disclaimer />
@@ -240,7 +219,7 @@ function Planner() {
   );
 }
 
-function Result({ input, plan, copied, onCopy, onShare, onEdit }: { input: TripInput; plan: MockPlan; copied: boolean; onCopy: () => void; onShare: () => void; onEdit: () => void }) {
+function Result({ input, plan, onEdit }: { input: TripInput; plan: MockPlan; onEdit: () => void }) {
   const { language } = useLanguage();
   const [transport, setTransport] = useState<TransportMode>("train");
   const [stay, setStay] = useState<StayTier>("hotel");
@@ -275,25 +254,18 @@ function Result({ input, plan, copied, onCopy, onShare, onEdit }: { input: TripI
         </div>
       </div>
 
-      <RouteModeStrip input={input} />
+      <Unlockable input={input} plan={{ ...plan, expenses: adjusted.expenses, total: adjusted.total }} onEdit={onEdit}>
+        <RouteModeStrip input={input} />
 
-      <BudgetAdjusterAndSplit
-        input={input}
-        total={adjusted.total}
-        transport={transport}
-        stay={stay}
-        onTransportChange={setTransport}
-        onStayChange={setStay}
-      />
-
-      <Unlockable input={input} plan={{ ...plan, expenses: adjusted.expenses, total: adjusted.total }} />
-
-
-      <div className="sticky bottom-4 z-10 ticket p-3 flex flex-wrap gap-2 bg-background/95 backdrop-blur">
-        <Button onClick={onCopy}>{copied ? <Check /> : <Copy />}{copied ? "Copied!" : "Copy Summary for WhatsApp"}</Button>
-        <Button variant="outline" onClick={onShare}><Share2 />Share / Download Plan</Button>
-        <Button variant="ghost" onClick={onEdit}><Pencil />Edit Inputs</Button>
-      </div>
+        <BudgetAdjusterAndSplit
+          input={input}
+          total={adjusted.total}
+          transport={transport}
+          stay={stay}
+          onTransportChange={setTransport}
+          onStayChange={setStay}
+        />
+      </Unlockable>
     </motion.div>
   );
 }
@@ -345,7 +317,36 @@ function printPdf(input: TripInput, plan: MockPlan) {
   w.document.close();
 }
 
-function Unlockable({ input, plan }: { input: TripInput; plan: MockPlan }) {
+function Unlockable({ input, plan, onEdit, children }: {
+  input: TripInput;
+  plan: MockPlan;
+  onEdit: () => void;
+  children: React.ReactNode;
+}) {
+  const { language } = useLanguage();
+  const labels = plannerCopy[language];
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(whatsappSummary(input, plan));
+    } catch {
+      return share();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function share() {
+    const text = whatsappSummary(input, plan);
+    if (navigator.share) {
+      try { await navigator.share({ title: "My Kifayati Trip plan", text }); return; } catch (error) { if (error instanceof Error && error.name === "AbortError") return; }
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "kifayati-trip-plan.txt"; a.click();
+    URL.revokeObjectURL(url);
+  }
+
   const where = input.destination;
   const [unlocked, setUnlocked] = useState<UnlockPlan | null>(null);
   const [checkout, setCheckout] = useState<{ plan: UnlockPlan; amount: number } | null>(null);
@@ -363,65 +364,79 @@ function Unlockable({ input, plan }: { input: TripInput; plan: MockPlan }) {
 
   return (
     <div className="unlock-zone grid gap-8">
+      {!unlocked && (
+        <div className="unlock-bar p-5 md:p-6">
+          <h2 className="font-display text-2xl md:text-3xl">{labels.unlock}</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <button type="button" onClick={() => open("starter")} className="unlock-plan p-4 text-left">
+              <p className="font-semibold">{labels.full}</p>
+              <p className="unlock-amount font-display text-3xl">{inr(UNLOCK_PRICES.starter)}</p>
+              <p className="unlock-muted text-sm">{labels.details}</p>
+            </button>
+            <button type="button" onClick={() => open("vip")} className="unlock-plan unlock-plan-hot relative p-4 text-left">
+              <span className="unlock-badge absolute -top-3 right-3 px-2 py-0.5 text-xs font-bold">VIP</span>
+              <p className="font-semibold">{labels.vip}</p>
+              <p className="unlock-amount font-display text-3xl">{inr(UNLOCK_PRICES.vip)}</p>
+              <p className="unlock-muted text-sm">{labels.exports}</p>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {children}
       <div>
         <h2 className="section-title">Day-wise itinerary</h2>
         <ol className="grid gap-4">{first && <DayCard d={first} where={where} />}</ol>
       </div>
 
-      {!unlocked && (
-        <div className="unlock-bar p-5 md:p-6">
-          <h2 className="font-display text-2xl md:text-3xl">🔓 Unlock Complete Itinerary & Budget Breakdown</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <button type="button" onClick={() => open("starter")} className="unlock-plan p-4 text-left">
-              <p className="font-semibold">Starter — Full Web View</p>
-              <p className="unlock-amount font-display text-3xl">₹49</p>
-              <p className="unlock-muted text-sm">Single Trip Instant View</p>
-            </button>
-            <button type="button" onClick={() => open("vip")} className="unlock-plan unlock-plan-hot relative p-4 text-left">
-              <span className="unlock-badge absolute -top-3 right-3 px-2 py-0.5 text-xs font-bold">Most Popular</span>
-              <p className="font-semibold">Full Web View + Downloadable PDF</p>
-              <p className="unlock-amount font-display text-3xl">₹99</p>
-              <p className="unlock-muted text-sm">Single Trip + Offline PDF Guide</p>
-            </button>
+      {unlocked && (
+        <div className="grid gap-8">
+          {rest.length > 0 && <RouteTimeline>{rest.map((d) => <DayCard key={d.day} d={d} where={where} />)}</RouteTimeline>}
+          <div>
+            <h2 className="section-title">Local food spots</h2>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {(plan.food ?? FOOD).map((f) => (
+                <li key={f} className="ticket p-4 text-sm flex justify-between gap-3">
+                  <span>🍛 {f}</span>
+                  <a className="unlock-link shrink-0 underline" href={mapLink(`${f} ${where}`)} target="_blank" rel="noopener noreferrer">Map</a>
+                </li>
+              ))}
+            </ul>
           </div>
+          <div>
+            <h2 className="section-title">Expense breakdown</h2>
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+              {plan.expenses.map((e) => (
+                <div key={e.key} className="ticket p-4">
+                  <p className="text-xs text-muted-foreground">{e.label}</p>
+                  <p className="mt-1 font-display text-2xl"><AnimatedInr value={e.amount} /></p>
+                </div>
+              ))}
+            </div>
+          </div>
+          <PackingChecklist destination={where} />
         </div>
       )}
 
-      <div className={unlocked ? "grid gap-8" : "unlock-blur grid gap-8"} aria-hidden={!unlocked} inert={!unlocked || undefined}>
-        {rest.length > 0 && <RouteTimeline>{rest.map((d) => <DayCard key={d.day} d={d} where={where} />)}</RouteTimeline>}
-        <div>
-          <h2 className="section-title">Local food spots</h2>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {(plan.food ?? FOOD).map((f) => (
-              <li key={f} className="ticket p-4 text-sm flex justify-between gap-3">
-                <span>🍛 {f}</span>
-                <a className="unlock-link shrink-0 underline" href={mapLink(`${f} ${where}`)} target="_blank" rel="noopener noreferrer">Map</a>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <h2 className="section-title">Expense breakdown</h2>
-          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-            {plan.expenses.map((e) => (
-              <div key={e.key} className="ticket p-4">
-                <p className="text-xs text-muted-foreground">{e.label}</p>
-                <p className="mt-1 font-display text-2xl"><AnimatedInr value={e.amount} /></p>
-              </div>
-            ))}
-          </div>
-        </div>
-        <PackingChecklist destination={where} />
+      <div className="sticky bottom-4 z-10 ticket p-3 flex flex-wrap gap-2 bg-background/95 backdrop-blur">
+        {unlocked === "vip" ? (
+          <>
+            <Button onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? labels.copied : labels.copy}</Button>
+            <Button variant="outline" onClick={share}><Share2 />{labels.share}</Button>
+            <Button variant="outline" onClick={() => printPdf(input, plan)}>{labels.pdf}</Button>
+          </>
+        ) : unlocked === "starter" ? (
+          <Button onClick={() => setCheckout({ plan: "vip", amount: PDF_UPGRADE_PRICE })}>
+            <Share2 />{labels.upgrade} · {inr(PDF_UPGRADE_PRICE)}
+          </Button>
+        ) : (
+          <>
+            <Button onClick={() => open("starter")}><Lock />{labels.full} · {inr(UNLOCK_PRICES.starter)}</Button>
+            <Button variant="outline" onClick={() => open("vip")}><Share2 />{labels.vip} · {inr(UNLOCK_PRICES.vip)}</Button>
+          </>
+        )}
+        <Button variant="ghost" onClick={onEdit}><Pencil />{labels.edit}</Button>
       </div>
-
-      {unlocked === "vip" && (
-        <Button className="unlock-cta h-14 text-lg" onClick={() => printPdf(input, plan)}>📥 Download Itinerary PDF</Button>
-      )}
-      {unlocked === "starter" && (
-        <Button variant="outline" className="unlock-ghost h-14 text-base whitespace-normal" onClick={() => setCheckout({ plan: "vip", amount: PDF_UPGRADE_PRICE })}>
-          <Lock />PDF locked — Upgrade to PDF for ₹{PDF_UPGRADE_PRICE}
-        </Button>
-      )}
 
       <UnlockCheckout
         open={!!checkout}

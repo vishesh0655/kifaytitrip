@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { PLAN_NAMES, type UnlockPlan } from "@/lib/trip-unlock";
+import { plannerCopy, useLanguage } from "@/lib/language";
 import { createRazorpayOrder, verifyRazorpayPayment } from "@/lib/razorpay.functions";
 
 type RazorpaySuccessResponse = {
@@ -58,6 +59,9 @@ type UnlockCheckoutProps = {
 };
 
 export function UnlockCheckout({ open, plan, amount, destination, upgrade = false, onClose, onVerified }: UnlockCheckoutProps) {
+  const { language } = useLanguage();
+  const labels = plannerCopy[language];
+  const staticSite = import.meta.env.MODE === "pages";
   const [loading, setLoading] = useState(false);
   const [rzpOpen, setRzpOpen] = useState(false);
   const [error, setError] = useState("");
@@ -174,34 +178,36 @@ export function UnlockCheckout({ open, plan, amount, destination, upgrade = fals
     <Dialog open={open && !rzpOpen} onOpenChange={(o) => { if (!o && !rzpOpen) onClose(); }}>
       <DialogContent className="unlock-zone unlock-modal max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overflow-x-hidden rounded-2xl p-5 [&>*]:min-w-0">
         <DialogHeader>
-          <DialogTitle className="font-display text-2xl">{PLAN_NAMES[plan]}</DialogTitle>
+          <DialogTitle className="font-display text-2xl">{plan === "vip" ? labels.vip : labels.full}</DialogTitle>
           <DialogDescription className="unlock-muted">
-            Pay securely via UPI (GPay, PhonePe, Paytm, BHIM, or QR) powered by Razorpay.
+            {plan === "vip" ? labels.exports : labels.details}
           </DialogDescription>
         </DialogHeader>
 
         <p className="unlock-amount text-center font-display text-5xl">₹{amount}</p>
 
-        <div className="unlock-panel grid gap-2 p-4 text-sm">
-          <div className="flex items-center gap-2 font-medium">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-            <span>Instant unlock after verified UPI payment</span>
+        {staticSite ? <p role="status" className="unlock-panel p-4 text-sm">{labels.pending}</p> : <>
+          <div className="unlock-panel grid gap-2 p-4 text-sm">
+            <div className="flex items-center gap-2 font-medium">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+              <span>Instant unlock after verified UPI payment</span>
+            </div>
+            <p className="unlock-muted text-xs">
+              Supports UPI QR scan on desktop and direct UPI app intent on mobile.
+            </p>
           </div>
-          <p className="unlock-muted text-xs">
-            Supports UPI QR scan on desktop and direct UPI app intent on mobile.
-          </p>
-        </div>
 
-        {error && <p role="alert" className="text-center text-xs text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-center text-xs text-destructive">{error}</p>}
 
-        <Button
-          type="button"
-          disabled={loading}
-          onClick={() => void startRazorpayCheckout()}
-          className="unlock-cta h-12 text-base"
-        >
-          {loading ? <><Loader2 className="animate-spin" />Opening Razorpay UPI...</> : <><Smartphone />Pay ₹{amount} with UPI</>}
-        </Button>
+          <Button
+            type="button"
+            disabled={loading}
+            onClick={() => void startRazorpayCheckout()}
+            className="unlock-cta h-12 text-base"
+          >
+            {loading ? <><Loader2 className="animate-spin" />Opening Razorpay UPI...</> : <><Smartphone />Pay ₹{amount} with UPI</>}
+          </Button>
+        </>}
       </DialogContent>
     </Dialog>
   );

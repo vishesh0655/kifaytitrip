@@ -104,6 +104,7 @@ export function whatsappSummary(i: TripInput, p: MockPlan): string {
     `*Total: ${inr(p.total)}* (your budget ${inr(i.budget)})`,
     "",
     "*Itinerary*",
-    ...p.dayList.map((d) => `• Day ${d.day}: ${d.title}`),
+    ...p.dayList.map((d) => `• Day ${d.day}: ${d.title}\n🌅 ${d.morning}\n☀️ ${d.afternoon}\n🌙 ${d.evening}\n💡 ${d.tip}`),
+    ...(p.food?.length ? ["", "*Local food*", ...p.food] : []),
   ].join("\n");
 }
