@@ -1,7 +1,7 @@
-import type { MockPlan, TripInput } from "./mock-plan";
+import { CONTINGENCY_RATE, type MockPlan, type TripInput } from "./mock-plan";
 
 export type TransportMode = "train" | "bus" | "flight";
-export type StayTier = "hostel" | "hotel" | "resort";
+export type StayTier = "hostel" | "homestay" | "hotel" | "resort";
 
 export const TRANSPORT_LABELS: Record<TransportMode, string> = {
   train: "Train / Sleeper",
@@ -10,7 +10,8 @@ export const TRANSPORT_LABELS: Record<TransportMode, string> = {
 };
 
 export const STAY_LABELS: Record<StayTier, string> = {
-  hostel: "Hostel / Homestay",
+  hostel: "Hostel",
+  homestay: "Homestay",
   hotel: "3★ Hotel",
   resort: "Boutique Stay",
 };
@@ -22,7 +23,8 @@ const TRANSPORT_MULTIPLIER: Record<TransportMode, number> = {
 };
 
 const STAY_MULTIPLIER: Record<StayTier, number> = {
-  hostel: 0.78,
+  hostel: 0.55,
+  homestay: 0.78,
   hotel: 1,
   resort: 1.55,
 };
@@ -34,14 +36,19 @@ export function adjustPlanBudget(
 ): { expenses: MockPlan["expenses"]; total: number } {
   const expenses = plan.expenses.map((item) => {
     if (item.key === "transport") {
-      return { ...item, amount: Math.round(item.amount * TRANSPORT_MULTIPLIER[transport]) };
+      const quote = transport === "train" ? item.amount : plan.options?.[transport];
+      return { ...item, label: TRANSPORT_LABELS[transport], amount: quote ?? Math.round(item.amount * TRANSPORT_MULTIPLIER[transport]) };
     }
     if (item.key === "stays") {
-      return { ...item, amount: Math.round(item.amount * STAY_MULTIPLIER[stay]) };
+      const quote = stay === "hotel" ? item.amount : plan.options?.[stay];
+      return { ...item, label: STAY_LABELS[stay], amount: quote ?? Math.round(item.amount * STAY_MULTIPLIER[stay]) };
     }
-    return item;
+    return { ...item };
   });
-  const total = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const base = expenses.reduce((sum, e) => sum + (e.key === "buffer" ? 0 : e.amount), 0);
+  const buffer = expenses.find(e => e.key === "buffer");
+  if (buffer) buffer.amount = Math.round(base * CONTINGENCY_RATE);
+  const total = base + (buffer?.amount ?? 0);
   return { expenses, total };
 }
 

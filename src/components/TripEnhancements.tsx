@@ -4,7 +4,8 @@ import { Bus, Check, CheckSquare, Copy, ExternalLink, MapPin, Plane, Square, Tra
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { AnimatedInr } from "@/components/AnimatedNumber";
-import type { TripInput } from "@/lib/mock-plan";
+import type { MockPlan, TripInput } from "@/lib/mock-plan";
+import { plannerCopy, useLanguage } from "@/lib/language";
 import {
   buildGroupSplitMessage,
   getPackingItems,
@@ -66,6 +67,7 @@ export function RouteModeStrip({ input }: { input: TripInput }) {
 
 export function BudgetAdjusterAndSplit({
   input,
+  plan,
   total,
   transport,
   stay,
@@ -73,6 +75,7 @@ export function BudgetAdjusterAndSplit({
   onStayChange,
 }: {
   input: TripInput;
+  plan: MockPlan;
   total: number;
   transport: TransportMode;
   stay: StayTier;
@@ -80,6 +83,14 @@ export function BudgetAdjusterAndSplit({
   onStayChange: (s: StayTier) => void;
 }) {
   const [copiedSplit, setCopiedSplit] = useState(false);
+  const { t, language } = useLanguage();
+  const labels = plannerCopy[language];
+  const price = (key: TransportMode | StayTier) => {
+    const amount = key === "train" || key === "hotel"
+      ? plan.expenses.find(e => e.key === (key === "train" ? "transport" : "stays"))?.amount
+      : plan.options?.[key];
+    return amount == null ? "" : "₹" + amount.toLocaleString("en-IN");
+  };
   const perPerson = Math.round(total / Math.max(1, input.travellers));
 
   const transportIcons: Record<TransportMode, typeof Train> = {
@@ -103,16 +114,16 @@ export function BudgetAdjusterAndSplit({
     <div className="ticket liquid-glass p-5 md:p-6 grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Live Budget &amp; Gang Split</p>
+          <p className="font-display text-xl">{labels.compare}</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Adjust transport &amp; stay style to see your estimate recalculate live.
+            {labels.estimateNote}
           </p>
         </div>
         <div className="flex items-center gap-2 rounded-xl border border-primary/40 bg-secondary px-4 py-2">
           <Users className="size-4 text-primary" />
           <div className="text-right">
             <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-              Per person ({input.travellers})
+              {t.perPerson} ({input.travellers})
             </p>
             <p className="font-display text-xl text-primary">
               <AnimatedInr value={perPerson} />
@@ -121,9 +132,9 @@ export function BudgetAdjusterAndSplit({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-5">
         <div>
-          <p className="field-label">Transport Mode</p>
+          <p className="field-label">{labels.modes} · {labels.group}</p>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(TRANSPORT_LABELS) as TransportMode[]).map((mode) => {
               const Icon = transportIcons[mode];
@@ -131,9 +142,10 @@ export function BudgetAdjusterAndSplit({
               return (
                 <button
                   key={mode}
+                  aria-pressed={active}
                   type="button"
                   onClick={() => onTransportChange(mode)}
-                  className={`relative inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`relative isolate inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${
                     active ? "border-primary text-primary-foreground" : "border-border hover:bg-secondary"
                   }`}
                 >
@@ -145,24 +157,25 @@ export function BudgetAdjusterAndSplit({
                     />
                   )}
                   <Icon className="size-3.5" />
-                  <span>{TRANSPORT_LABELS[mode]}</span>
+                  <span>{labels.choices[mode]} · {price(mode)}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div>
-          <p className="field-label">Stay Tier</p>
+        {input.days === 1 ? <p className="text-sm">{labels.overnight}</p> : <div>
+          <p className="field-label">{labels.stays} · {labels.group}</p>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(STAY_LABELS) as StayTier[]).map((tier) => {
               const active = stay === tier;
               return (
                 <button
                   key={tier}
+                  aria-pressed={active}
                   type="button"
                   onClick={() => onStayChange(tier)}
-                  className={`relative inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`relative isolate inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${
                     active ? "border-primary text-primary-foreground" : "border-border hover:bg-secondary"
                   }`}
                 >
@@ -173,21 +186,21 @@ export function BudgetAdjusterAndSplit({
                       className="absolute inset-0 -z-10 rounded-full bg-primary"
                     />
                   )}
-                  <span>{STAY_LABELS[tier]}</span>
+                  <span>{labels.choices[tier]} · {price(tier)}</span>
                 </button>
               );
             })}
           </div>
-        </div>
+        </div>}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
         <p className="text-sm">
-          Adjusted Total: <strong className="font-display text-lg"><AnimatedInr value={total} /></strong>
+          {labels.group} <strong className="font-display text-lg"><AnimatedInr value={total} /></strong>
         </p>
         <Button type="button" size="sm" variant="outline" onClick={() => void copySplit()}>
           {copiedSplit ? <Check className="size-4 text-primary" /> : <Copy className="size-4" />}
-          {copiedSplit ? "Split Copied!" : "Copy Gang Split"}
+          {copiedSplit ? labels.copied : labels.split}
         </Button>
       </div>
     </div>

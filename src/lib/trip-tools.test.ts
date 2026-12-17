@@ -36,6 +36,16 @@ const sampleInput: TripInput = {
 };
 
 describe("trip tools", () => {
+  it("uses group quotes and recalculates the buffer without changing the original", () => {
+    const plan = buildMockPlan(sampleInput);
+    plan.options = { bus: 5000, flight: 22000, hostel: 6000, homestay: 9000, resort: 25000 };
+    const original = structuredClone(plan);
+    const bus = adjustPlanBudget(plan, "bus", "hostel");
+    const flight = adjustPlanBudget(plan, "flight", "homestay");
+    expect(flight.total - bus.total).toBe(22400);
+    expect(plan).toEqual(original);
+    expect(adjustPlanBudget(plan, "train", "hotel").total).toBe(plan.total);
+  });
   it("adjusts transport and stay budgets cleanly", () => {
     const plan = buildMockPlan(sampleInput);
     const base = adjustPlanBudget(plan, "train", "hotel");

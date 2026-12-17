@@ -225,7 +225,8 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
   const [stay, setStay] = useState<StayTier>("hotel");
   const [paid, setPaid] = useState<{ grant: Grant; plan: MockPlan } | null>(null);
   const plan = paid?.plan ?? preview;
-  const adjusted = paid ? adjustPlanBudget(plan, transport, stay) : preview;
+  const adjusted = adjustPlanBudget(plan, transport, stay);
+  const perDay = Math.round(adjusted.total / input.days);
   async function unlock(grant: Grant) {
     const full = paid?.plan ?? await generateGeminiPlan(input, language, grant);
     setPaid({ grant, plan: full });
@@ -260,17 +261,18 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
         </div>
       </div>
 
-      <Unlockable grant={paid?.grant ?? null} unlock={unlock} input={input} plan={{ ...plan, expenses: adjusted.expenses, total: adjusted.total }} onEdit={onEdit}>
-        <RouteModeStrip input={input} />
-
+      <Unlockable grant={paid?.grant ?? null} unlock={unlock} input={input}
+        plan={{ ...plan, ...adjusted, perDay, dayList: plan.dayList.map(d => ({ ...d, spend: perDay })) }} onEdit={onEdit}>
         <BudgetAdjusterAndSplit
           input={input}
+          plan={plan}
           total={adjusted.total}
           transport={transport}
           stay={stay}
           onTransportChange={setTransport}
           onStayChange={setStay}
         />
+        {paid && <RouteModeStrip input={input} />}
       </Unlockable>
     </motion.div>
   );
@@ -297,10 +299,10 @@ function DayCard({ d, where }: { d: Day; where: string }) {
         <ul className="mt-3 grid gap-1 text-sm">
           <li><strong>🌅 Morning:</strong> {d.morning}</li>
           <li><strong>☀️ Afternoon:</strong> {d.afternoon}</li>
-          <li><strong>🌙 Evening:</strong> {d.evening}</li>
+          {d.evening && <li><strong>🌙 Evening:</strong> {d.evening}</li>}
         </ul>
         <div className="mt-3 flex flex-wrap gap-2">
-          <span className="inline-block rounded-full border border-primary/40 px-3 py-1 text-xs text-primary">💡 {d.tip}</span>
+          {d.tip && <span className="inline-block rounded-full border border-primary/40 px-3 py-1 text-xs text-primary">💡 {d.tip}</span>}
           <a className="unlock-link text-xs underline" href={mapLink(where)} target="_blank" rel="noopener noreferrer">📍 Open in Maps</a>
         </div>
       </div>
@@ -371,6 +373,14 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock }: {
 
   return (
     <div className="unlock-zone grid gap-8">
+      {children}
+      <div>
+        <h2 className="section-title">
+          {unlocked ? labels.full : input.days === 1 ? labels.halfDay : labels.previewDays
+            .replace("{shown}", String(plan.dayList.length)).replace("{total}", String(input.days))}
+        </h2>
+        <RouteTimeline>{plan.dayList.map((d) => <DayCard key={d.day} d={d} where={where} />)}</RouteTimeline>
+      </div>
       {!unlocked && (
         <div className="unlock-bar p-5 md:p-6">
           <h2 className="font-display text-2xl md:text-3xl">{labels.unlock}</h2>
@@ -392,9 +402,6 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock }: {
 
       {unlocked && (
         <div className="grid gap-8">
-          {children}
-          <h2 className="section-title">Day-wise itinerary</h2>
-          <RouteTimeline>{plan.dayList.map((d) => <DayCard key={d.day} d={d} where={where} />)}</RouteTimeline>
           <div>
             <h2 className="section-title">Local food spots</h2>
             <ul className="grid gap-3 sm:grid-cols-2">

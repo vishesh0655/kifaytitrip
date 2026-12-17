@@ -45,6 +45,7 @@ const SLOTS: [string, string, string][] = [
 ];
 
 export type MockPlan = {
+  options?: { bus: number; flight: number; hostel: number; homestay: number; resort: number };
   summary?: string;
   food?: string[];
   route: string[];

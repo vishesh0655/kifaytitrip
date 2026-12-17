@@ -12,6 +12,7 @@ export class UnknownPlace extends Error {
 const text = z.string().trim().min(1).max(2000);
 const cost = z.number().int().min(0).max(100000000);
 const responseSchema = z.object({
+  options: z.object({ bus: cost, flight: cost, hostel: cost, homestay: cost, resort: cost }),
   summary: text,
   costs: z.object({ stays: cost, transport: cost, food: cost, activities: cost }),
   spots: z.array(z.object({ name: text, why: text, bestTime: text })).length(3),
@@ -35,14 +36,26 @@ export async function generateGeminiPlan(input: TripInput, language: Language, g
   if (!response.ok) throw new Error("Gemini unavailable");
   const payload = await response.json();
   if (!grant) {
-    const { base, spots } = z.object({
+    const { base, spots, costs, days, options } = z.object({
       preview: z.literal(true), base: z.number().int().positive(),
+      options: responseSchema.shape.options,
+      costs: z.object({ transport: cost, stays: cost, other: cost }),
+      days: z.array(z.object({ title: text, morning: text, afternoon: text,
+        evening: text.optional(), tip: text.optional() })).length(Math.ceil(input.days / 2)),
       spots: responseSchema.shape.spots.or(z.tuple([])),
     }).parse(payload);
     const buffer = Math.round(base * CONTINGENCY_RATE);
     const total = base + buffer;
     return {
-      summary: "", spots, food: [], expenses: [], dayList: [], base, buffer, total,
+      summary: "", spots, food: [], base, buffer, total, options,
+      expenses: [
+        { key: "stays", label: "Stays", amount: costs.stays },
+        { key: "transport", label: "Transport", amount: costs.transport },
+        { key: "other", label: "Food & activities", amount: costs.other },
+        { key: "buffer", label: "Emergency Buffer", amount: buffer },
+      ],
+      dayList: days.map((day, index) => ({ ...day, day: index + 1, stay: "",
+        evening: day.evening ?? "", tip: day.tip ?? "", spend: Math.round(total / input.days) })),
       perDay: Math.round(total / input.days),
       route: [input.origin, input.stopover, input.destination].filter(Boolean),
     };
@@ -56,6 +69,7 @@ export async function generateGeminiPlan(input: TripInput, language: Language, g
   const perDay = Math.round(total / input.days);
   return {
     summary: result.summary,
+    options: result.options,
     spots: result.spots,
     food: result.food,
     route: [input.origin, input.stopover, input.destination].filter(Boolean),
