@@ -38,3 +38,10 @@ npm run dev
 ```
 
 Google sign-in requires the Google provider in Supabase Auth and the app?s /auth/callback URL in the redirect allowlist. The planner calls the gemini-plan Supabase Edge Function. Set GEMINI_API_KEY in Edge Functions secrets, then deploy with supabase functions deploy gemini-plan --project-ref YOUR_PROJECT_REF. The public endpoint is configured in src/lib/gemini.ts.
+
+### Village directory
+
+The planner uses village, subdistrict, district and state names from the [Local Government Directory](https://data.gov.in/catalog/local-government-directory-lgd) via the [LGD Parquet export](https://github.com/vanga/india-local-government-directory) (676,743 records, source SHA-256 3e67b5528351a49b50a4c7e2d9e54005b4be4d679c60e2d5d4156dc20bc51e1b).
+With Python and duckdb installed, run `python scripts/build-villages.py path/to/lgd_villages.parquet`. Commit data/villages.json.gz before updating the pinned revision and SHA-256 in places.ts.
+
+For occasional directory misses the server checks exact names via [Photon](https://github.com/komoot/photon), using [OpenStreetMap contributors' data](https://www.openstreetmap.org/copyright) under ODbL. Set PHOTON_URL to a dedicated Photon API endpoint before scaling traffic.
