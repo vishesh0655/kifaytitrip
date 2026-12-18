@@ -19,7 +19,7 @@ export class UnknownPlace extends Error {
 const text = z.string().trim().min(1).max(2000);
 const cost = z.number().int().min(0).max(100000000);
 const guidance = {
-  rates: z.record(cost).refine(r => rateKeys.every(key => key in r)).transform(r => r as Rates),
+  rates: z.record(z.string(), cost).refine(r => rateKeys.every(key => key in r)).transform(r => r as Rates),
   routes: z.record(z.string(), text),
   checks: z.object({ locations: text, access: text, permits: text, seasonal: text }),
 };
@@ -46,7 +46,7 @@ export async function generateTripPlan(input: TripInput, language: Language, gra
   if (response.status === 422) {
     const fields = z.array(z.enum(["origin", "destination", "stopover"])).nonempty();
     const payload = await response.json();
-    throw new UnknownPlace(fields.parse(payload.invalid), z.record(z.array(text)).parse(payload.suggestions ?? {}));
+    throw new UnknownPlace(fields.parse(payload.invalid), z.record(z.string(), z.array(text)).parse(payload.suggestions ?? {}));
   }
   if (response.status === 409) throw new PlanWithheld((await response.json()).reason);
   if (!response.ok) throw new Error("Trip planner unavailable");

@@ -103,6 +103,8 @@ export const plannerCopy = {
     refreshedTrip: "Itinerary updated",
     refreshError: "Couldn’t update your itinerary. Your previous plan is still available. Please try again.",
     refreshHint: "Prices update instantly. Refresh the itinerary to include your changes. Leave out private details.",
+    note: { title: "Leave us a note", description: "Share feedback with Kifayati Trip. Please leave out passwords, payment details and personal documents." },
+    clearTrips: "Clear recent trips",
     form: {
       less: "Decrease", more: "Increase", scope: "Destination type",
       needDestination: "Enter a destination.",
@@ -243,6 +245,8 @@ export const plannerCopy = {
     refreshedTrip: "Itinerary update ho gayi",
     refreshError: "Update nahi hua. Purana plan abhi bhi hai. Dobara try karein.",
     refreshHint: "Kharcha turant update hota hai. Badlav ke liye itinerary refresh karein. Personal details na likhein.",
+    note: { title: "Humein note bhejein", description: "Kifayati Trip ko feedback dein. Password, payment details ya personal documents na bhejein." },
+    clearTrips: "Recent trips hataayein",
     form: {
       less: "Kam karein", more: "Badhaayein", scope: "Destination type",
       needDestination: "Destination likhein.",
@@ -383,6 +387,8 @@ export const plannerCopy = {
     refreshedTrip: "योजना बदल गई",
     refreshError: "योजना नहीं बदल सकी। पुरानी योजना उपलब्ध है। फिर कोशिश करें।",
     refreshHint: "खर्च तुरंत बदलता है। बदलाव शामिल करने के लिए योजना अपडेट करें। निजी जानकारी न लिखें।",
+    note: { title: "हमें संदेश भेजें", description: "किफ़ायती ट्रिप को अपनी राय भेजें। पासवर्ड, भुगतान की जानकारी या निजी दस्तावेज़ न भेजें।" },
+    clearTrips: "पिछली यात्राएँ हटाएँ",
     form: {
       less: "घटाएँ", more: "बढ़ाएँ", scope: "गंतव्य का प्रकार",
       needDestination: "गंतव्य लिखें।",

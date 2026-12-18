@@ -1,3 +1,4 @@
+import { plannerCopy, useLanguage } from '@/lib/language';
 import { useState, type FormEvent } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { CheckCircle2, LoaderCircle, MessageSquare, Send } from 'lucide-react';
@@ -6,9 +7,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { noteSchema } from '@/lib/note-schema';
 import { submitNote } from '@/lib/notes.functions';
 
-export const telegramNoteUrl = import.meta.env['VITE_TELEGRAM_NOTE_URL'];
+const deliveryUrl = import.meta.env['VITE_TELEGRAM_NOTE_URL'];
+export const telegramNoteUrl = deliveryUrl === 'https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/telegram-note'
+  ? deliveryUrl : undefined;
 
 export function LeaveNote() {
+  const { language } = useLanguage();
+  const copy = plannerCopy[language].note;
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [website, setWebsite] = useState('');
@@ -31,7 +36,7 @@ export function LeaveNote() {
       let result;
       if (telegramNoteUrl) {
         const response = await fetch(telegramNoteUrl, {
-          method: 'POST',
+          method: 'POST', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(parsed.data),
           signal: AbortSignal.timeout(18000),
@@ -61,17 +66,18 @@ export function LeaveNote() {
     <Dialog open={open} onOpenChange={(value) => {
       if (sending) return;
       setOpen(value);
+      if (!value) { setMessage(''); setWebsite(''); }
       if (value) { setConfirmation(''); setError(''); }
     }}>
       <DialogTrigger asChild>
         <Button className="note-trigger fixed bottom-5 right-4 z-40 h-12 gap-2 rounded-lg border-2 border-foreground px-4 font-semibold sm:bottom-6 sm:right-6">
-          <MessageSquare aria-hidden="true" /> <span>leave us a note</span>
+          <MessageSquare aria-hidden="true" /> <span>{copy.title}</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border-2 border-foreground bg-card text-card-foreground">
         <DialogHeader>
-          <DialogTitle className="font-display text-2xl tracking-normal">leave us a note</DialogTitle>
-          <DialogDescription>{telegramNoteUrl ? 'Send travel feedback to the Kifayati Trip team on Telegram.' : 'A thought, a question, or a little travel feedback.'}</DialogDescription>
+          <DialogTitle className="font-display text-2xl tracking-normal">{copy.title}</DialogTitle>
+          <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
         {confirmation ? (
           <div className="space-y-5" role="status">

@@ -1,9 +1,12 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { takeDestination } from "@/lib/session";
 
 export const Route = createFileRoute("/auth/callback")({
+  beforeLoad: () => {
+    if (import.meta.env.MODE === "pages") throw redirect({ to: "/" });
+  },
   head: () => ({
     meta: [
       { title: "Signing you in — Kifayati Trip" },

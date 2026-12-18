@@ -1,3 +1,5 @@
+import { minuteLimit, readJson, trustedOrigin } from "../../supabase/functions/_shared/request-guards.ts";
+
 // Server only. Both the TanStack server and the hosted Edge Function use this handler.
 import { Buffer } from "node:buffer";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
@@ -5,6 +7,8 @@ import Razorpay from "razorpay";
 import { z } from "zod";
 import { grantMessage, resolveUnlockAmount } from "./trip-unlock.ts";
 
+const allowOrder = minuteLimit(12, 180);
+const allowVerification = minuteLimit(30, 400);
 const signature = z.string().regex(/^[a-f0-9]{64}$/);
 const purchase = z.object({
   plan: z.enum(["starter", "vip"]),
@@ -31,8 +35,7 @@ export async function checkout(request: Request, config: Settings) {
   const fail = (status: number, error: string) => reply(status, { ok: false, error });
   const origin = request.headers.get("origin");
   if (origin) {
-    if (!["https://vishesh0655.github.io", "https://kifaytitrip.pages.dev"].includes(origin)
-        && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) return fail(403, "origin");
+    if (!trustedOrigin(origin)) return fail(403, "origin");
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Headers", "content-type");
     headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -42,7 +45,9 @@ export async function checkout(request: Request, config: Settings) {
   const action = new URL(request.url).pathname.split("/").pop();
   if (action !== "create-order" && action !== "verify-payment") return fail(404, "endpoint");
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail(400, "input");
-  const body: unknown = await request.json().catch(() => null);
+  const input = await readJson(request, 4096);
+  if (!input.ok) return fail(input.status, "input");
+  const body = input.data;
   const callback = action === "verify-payment" ? payment.safeParse(body) : null;
   const parsed = callback ?? purchase.safeParse(body);
   if (!parsed.success) return fail(400, "input");
@@ -59,6 +64,7 @@ export async function checkout(request: Request, config: Settings) {
   try {
     const client = new Razorpay({ key_id: keyId, key_secret: keySecret });
     if (!callback) {
+      if (!allowOrder(request)) return fail(429, "rate");
       const order = await client.orders.create({
         amount, currency: "INR", receipt: "kt_" + randomUUID(),
         notes: { tier: data.plan, trip: data.trip, upgrade: String(data.upgrade) },
@@ -72,6 +78,7 @@ export async function checkout(request: Request, config: Settings) {
     if (!matches(sign(keySecret, orderId + "|" + paymentId), proof)) return fail(400, "signature");
 
     // Reconcile the signed callback against Razorpay's server-side order and captured payment.
+    if (!allowVerification(request)) return fail(429, "rate");
     const [order, paid] = await Promise.all([client.orders.fetch(orderId), client.payments.fetch(paymentId)]);
     if (order.id !== orderId || order.status !== "paid" || order.notes?.["trip"] !== data.trip ||
         order.notes["tier"] !== data.plan || order.notes["upgrade"] !== String(data.upgrade) ||

@@ -42,6 +42,8 @@ function NotesInbox() {
   const fetchNotes = useServerFn(listNotes);
   const { data, isPending, isError, refetch, isFetching } = useQuery({
     queryKey: ["note-inbox"],
+    gcTime: 0,
+    retry: false,
     queryFn: () => fetchNotes(),
   });
 

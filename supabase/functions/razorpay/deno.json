@@ -1,6 +1,6 @@
 {
   "imports": {
     "razorpay": "npm:razorpay@2.9.8",
-    "zod": "npm:zod@3.25.76"
+    "zod": "npm:zod@4.6.7"
   }
 }

@@ -15,7 +15,7 @@ import { StaySuggestions } from "@/components/StaySuggestions";
 import { RouteTimeline } from "@/components/RouteTimeline";
 import { BudgetAdjusterAndSplit, PackingChecklist, RouteModeStrip } from "@/components/TripEnhancements";
 import { PDF_UPGRADE_PRICE, type Grant, UNLOCK_PRICES, type UnlockPlan } from "@/lib/trip-unlock";
-import { adjustPlanBudget, defaultTripOptions, stayAvailable, readRecentTrips, saveRecentTrip, type StayTier, type TransportMode } from "@/lib/trip-tools";
+import { adjustPlanBudget, defaultTripOptions, stayAvailable, clearRecentTrips, readRecentTrips, saveRecentTrip, type StayTier, type TransportMode } from "@/lib/trip-tools";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Disclaimer } from "@/components/Disclaimer";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -203,6 +203,10 @@ function Planner() {
                     {trip.origin} → {trip.destination} ({trip.days}d)
                   </button>
                 ))}
+                <button type="button" className="text-xs underline" onClick={() => {
+                  clearRecentTrips();
+                  setRecentTrips([]);
+                }}>{labels.clearTrips}</button>
               </div>
               </PhoneSection>
             )}
@@ -514,6 +518,7 @@ function printPdf(input: TripInput, plan: MockPlan) {
 <script>window.onload=()=>window.print()</script></body></html>`;
   const w = window.open("", "_blank");
   if (!w) return;
+  w.opener = null;
   w.document.write(html);
   w.document.close();
 }

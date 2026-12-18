@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,6 +7,9 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { rememberDestination } from "@/lib/session";
 
 export const Route = createFileRoute("/auth/")({
+  beforeLoad: () => {
+    if (import.meta.env.MODE === "pages") throw redirect({ to: "/" });
+  },
   head: () => ({
     meta: [
       { title: "Sign in — Kifayati Trip" },

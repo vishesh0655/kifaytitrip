@@ -5,6 +5,8 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { nitro } from "nitro/vite";
 
 export default defineConfig(({ command, mode }) => ({
+  // Static sites use the public edge endpoints and have no owner session.
+  envPrefix: mode === "pages" ? ["VITE_TELEGRAM_NOTE_URL", "VITE_RAZORPAY_KEY_ID"] : "VITE_",
   base: mode === "pages" ? "/kifaytitrip/" : "/",
   resolve: { tsconfigPaths: true },
   plugins: [

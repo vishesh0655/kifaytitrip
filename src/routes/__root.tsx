@@ -41,7 +41,7 @@ function NotFoundComponent() {
 }
 
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
-  console.error(error);
+  console.error("Page unavailable");
   const router = useRouter();
 
   return (
@@ -79,6 +79,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
+      { name: "referrer", content: "no-referrer" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "google", content: "notranslate" },
       { title: "Kifayati Trip" },
@@ -122,8 +123,10 @@ function RootComponent() {
   const router = useRouter();
 
   useEffect(() => {
+    if (import.meta.env.MODE === "pages") return;
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+      queryClient.removeQueries({ queryKey: ["note-inbox"] });
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
     });

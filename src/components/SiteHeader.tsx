@@ -20,7 +20,7 @@ export function SiteHeader() {
         </Link>
         <LanguageSelect />
         <div className="header-actions flex items-center justify-end gap-4 min-w-0">
-          <SessionActions />
+          {import.meta.env.MODE !== "pages" && <SessionActions />}
           {onHome ? (
             <Link to="/planner" search={{ destination: "", days: 5 }} className={TOGGLE_CLASS}>
               {t.tripPlanner} <ArrowRight className="size-3.5" />

@@ -162,6 +162,10 @@ export function savePackedSet(destination: string, items: string[]): void {
 
 const RECENT_TRIPS_KEY = "kifayti_recent_trips_v1";
 
+export function clearRecentTrips() {
+  try { localStorage.removeItem(RECENT_TRIPS_KEY); } catch { /* Storage is unavailable. */ }
+}
+
 export function readRecentTrips(): TripInput[] {
   try {
     const raw = localStorage.getItem(RECENT_TRIPS_KEY);

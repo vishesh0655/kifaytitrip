@@ -1,6 +1,7 @@
+import { minuteLimit, readJson, trustedOrigin } from "../_shared/request-guards.ts";
 import { matchesTransport, reviewReason, correction, applyReview, validDraft, reviewDraft } from "./review.ts";
 import { initialPricing, priceTrip, rateKeys } from "../_shared/trip-pricing.ts";
-import { z } from "npm:zod@3.25.76";
+import { z } from "npm:zod@4.6.7";
 import { tripKey, verifyGrant } from "../_shared/access.ts";
 import { permitChecklist } from "./permits.ts";
 import { railJourney, routeDetails } from "./routes.ts";
@@ -46,14 +47,11 @@ function responseSchema(days: number) {
 }
 
 // Bound repeated anonymous requests within each running edge worker.
-const requests = new Map<string, number>();
-setInterval(() => requests.clear(), 60000);
+const allowPlan = minuteLimit(5, 100);
 
 Deno.serve(async (request) => {
   const origin = request.headers.get("origin") ?? "";
-  if (origin !== "https://vishesh0655.github.io" && origin !== "https://kifaytitrip.pages.dev" &&
-      !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
-    return new Response(null, { status: 403 });
+  if (!trustedOrigin(origin)) return new Response(null, { status: 403 });
   const headers = {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Headers": "content-type",
@@ -65,8 +63,9 @@ Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (request.method !== "POST") return fail(405);
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail(415);
-  if (Number(request.headers.get("content-length")) > 4096) return fail(413);
-  const body = await request.json().catch(() => null);
+  const parsed = await readJson(request, 4096);
+  if (!parsed.ok) return fail(parsed.status);
+  const body = parsed.data as { grant?: unknown };
   const input = tripSchema.safeParse(body);
   if (!input.success) return fail(400);
   const trip = input.data;
@@ -74,10 +73,7 @@ Deno.serve(async (request) => {
   if (trip.preferences?.transport === "custom" && trip.preferences.customFare === undefined) return fail(400);
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) return fail(503);
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "anonymous";
-  const count = requests.get(ip) ?? 0;
-  if (count >= 5) return fail(429);
-  requests.set(ip, count + 1);
+  if (!allowPlan(request)) return fail(429);
 
   const paid = body.grant !== undefined;
   if (paid) {
@@ -210,7 +206,7 @@ Deno.serve(async (request) => {
       const candidate = (await upstream.json()).candidates?.[0];
       if (candidate?.finishReason !== "STOP") return fail(502);
       const plan = JSON.parse(candidate.content.parts.at(-1).text);
-      const rates = z.record(z.number().int().min(0).max(1000000)).parse(plan.rates);
+      const rates = z.record(z.string(), z.number().int().min(0).max(1000000)).parse(plan.rates);
       if (!rateKeys.every(key => key in rates)) return fail(502);
       const pricing = initialPricing(plan.rates, trip.travellers);
       const { costs, options } = priceTrip(pricing, trip.days, trip.travellers);

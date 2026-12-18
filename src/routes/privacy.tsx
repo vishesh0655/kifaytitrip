@@ -48,6 +48,10 @@ const sections: {
         body: "Standard diagnostic logs, including IP address, operating system, browser model, device type, approximate geographic region (city/state level), time stamps, and referral pages.",
       },
       {
+        head: "Visitor notes and checkout",
+        body: "Notes submitted on the public site are delivered to the team through Telegram. Please avoid sensitive information. Razorpay handles payment details. To verify a purchase we use the plan, amount, a trip identifier and transaction references.",
+      },
+      {
         head: "Communication Records",
         body: "If you correspond with our team via email or support channels, we collect your name, email address, and message details solely for resolving your inquiry.",
       },

@@ -1,3 +1,4 @@
+import { setResponseHeader } from '@tanstack/react-start/server';
 import { createServerFn } from '@tanstack/react-start';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { noteSchema, NOTE_RECIPIENT } from './note-schema';
@@ -6,7 +7,7 @@ export type NoteRow = { id: string; message: string; created_at: string };
 export type NotesResult = { forbidden: boolean; notes: NoteRow[] };
 
 export const submitNote = createServerFn({ method: 'POST' })
-  .inputValidator((input: unknown) => noteSchema.parse(input))
+  .validator((input: unknown) => noteSchema.parse(input))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { error } = await supabaseAdmin.from('note_submissions').insert({
@@ -24,15 +25,15 @@ export const submitNote = createServerFn({ method: 'POST' })
 export const listNotes = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<NotesResult> => {
+    setResponseHeader('Cache-Control', 'private, no-store');
     const { data: allowed, error: ownerCheckError } = await context.supabase.rpc('is_note_owner');
-    if (ownerCheckError) throw new Error(ownerCheckError.message);
-    if (!allowed) return { forbidden: true, notes: [] };
+    if (ownerCheckError || allowed !== true) return { forbidden: true, notes: [] };
 
     const { data, error } = await context.supabase
       .from('note_submissions')
       .select('id, message, created_at')
       .order('created_at', { ascending: false });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error('Unable to load inbox.');
 
     return { forbidden: false, notes: (data ?? []) as NoteRow[] };
   });

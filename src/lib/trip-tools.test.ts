@@ -7,6 +7,7 @@ import {
   getPackingItems,
   readPackedSet,
   readRecentTrips,
+  clearRecentTrips,
   savePackedSet,
   saveRecentTrip,
 } from "./trip-tools";
@@ -16,6 +17,7 @@ beforeEach(() => {
   store.clear();
   Object.defineProperty(globalThis, "localStorage", {
     value: {
+      removeItem: (k: string) => store.delete(k),
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => {
         store.set(k, v);
@@ -116,5 +118,7 @@ describe("trip tools", () => {
     const recent = readRecentTrips();
     expect(recent).toHaveLength(5);
     expect(recent[0]?.destination).toBe("Spot 7");
+    clearRecentTrips();
+    expect(readRecentTrips()).toEqual([]);
   });
 });

@@ -3,6 +3,9 @@ project_id = "rnykqvozscilspwzdmam"
 [functions.telegram-note]
 verify_jwt = false
 
+[functions.gemini-plan]
+verify_jwt = false
+
 [functions.trip-plan]
 verify_jwt = false
 
