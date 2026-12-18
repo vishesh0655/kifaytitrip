@@ -72,10 +72,12 @@ export function defaultTripOptions(plan: MockPlan, style: TripInput["style"]) {
   const firstStay = stays[0] ?? "hotel";
   if (style !== "Budget" && style !== "Very Tight Budget") return { transport: first, stay: firstStay };
 
-  // Never assume visitors have a vehicle, camping gear or a host.
+  // Compare group totals, including a priced campsite. A vehicle or a host requires explicit opt-in.
+  const paid: StayTier[] = [...stays];
+  if (stayAvailable(plan, "tent") && (plan.options?.tent ?? 0) > 0) paid.push("tent");
   const transport = modes.reduce((best, mode) =>
-    adjustPlanBudget(plan, mode, "hotel").total < adjustPlanBudget(plan, best, "hotel").total ? mode : best, first);
-  const stay = stays.reduce<StayTier>((best, tier) =>
+    adjustPlanBudget(plan, mode, firstStay).total < adjustPlanBudget(plan, best, firstStay).total ? mode : best, first);
+  const stay = paid.reduce<StayTier>((best, tier) =>
     adjustPlanBudget(plan, transport, tier).total < adjustPlanBudget(plan, transport, best).total ? tier : best, firstStay);
   return { transport, stay };
 }

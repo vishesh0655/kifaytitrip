@@ -69,3 +69,14 @@ it("keeps paid nights in very tight budgets even without a hotel quote", () => {
   expect(plan.options?.homestay).toBe(2600);
   expect(plan.options?.friends).toBe(0);
 });
+
+it.each(["Budget", "Very Tight Budget"] as const)("compares paid group totals for %s, including campsites", style => {
+  const trip = { ...input, travellers: 2, days: 3, style };
+  const plan = withRates({ ...buildMockPlan(trip), pricing: p, routes: { train: "Rail", bus: "Bus" } },
+    trip, { tent: 300, bus: 700, flight: 100 });
+  expect(defaultTripOptions(plan, style)).toEqual({ transport: "bus", stay: "tent" });
+  // One double room is cheaper than two tent places, even at a higher unit rate.
+  const room = withRates(plan, trip, { homestay: 550 });
+  expect(defaultTripOptions(room, style)).toEqual({ transport: "bus", stay: "homestay" });
+  expect(defaultTripOptions(plan, "Comfort").stay).toBe("hotel");
+});

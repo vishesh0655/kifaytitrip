@@ -80,7 +80,7 @@ export function BudgetAdjusterAndSplit({
   const [within, setWithin] = useState(input.style === "Very Tight Budget");
   const cheapest = defaultTripOptions(plan, "Budget");
   const bestMode = explicit || transport === "custom" || transport === "bike" || transport === "car" ? transport : cheapest.transport;
-  const bestStay = stay === "friends" || stay === "tent" ? stay : cheapest.stay;
+  const bestStay = stay === "friends" ? stay : cheapest.stay;
   const saving = total - adjustPlanBudget(plan, bestMode, bestStay).total;
   const [copiedSplit, setCopiedSplit] = useState(false);
   const { t, language } = useLanguage();
@@ -140,6 +140,12 @@ export function BudgetAdjusterAndSplit({
       </div>
 
       <div className="grid gap-2 text-sm">
+        {(input.style === "Budget" || input.style === "Very Tight Budget") &&
+          transport === cheapest.transport && stay === cheapest.stay && input.days > 1 && (
+            <p className="text-primary" data-lowest-estimate>
+              {labels.lowestEstimate} · {choices[transport]} + {labels.choices[stay]}
+            </p>
+          )}
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={within} onChange={e => setWithin(e.target.checked)} />
           {labels.filterBudget}
