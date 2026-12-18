@@ -38,7 +38,7 @@ export function adjustPlanBudget(
   plan: MockPlan,
   transport: TransportMode,
   stay: StayTier,
-): { expenses: MockPlan["expenses"]; total: number } {
+) {
   const expenses = plan.expenses.map((item) => {
     if (item.key === "transport") {
       const quote = transport === "train" || transport === "route" ? item.amount : plan.options?.[transport];
@@ -54,7 +54,7 @@ export function adjustPlanBudget(
   const buffer = expenses.find(e => e.key === "buffer");
   if (buffer) buffer.amount = Math.round(base * CONTINGENCY_RATE);
   const total = base + (buffer?.amount ?? 0);
-  return { expenses, total };
+  return { expenses, total, base, buffer: buffer?.amount ?? 0 };
 }
 
 export function defaultTripOptions(plan: MockPlan, style: TripInput["style"]) {

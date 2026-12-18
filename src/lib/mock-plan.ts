@@ -1,3 +1,4 @@
+import type { Pricing } from "../../supabase/functions/_shared/trip-pricing";
 // Instant, offline trip plan built from structured templates — never calls an API,
 // so the result view can always render.
 export const TRAVEL_STYLES = ["Budget", "Comfort", "Luxury", "Adventure", "Family", "Spiritual"] as const;
@@ -46,6 +47,7 @@ const SLOTS: [string, string, string][] = [
 
 export type TravelChecks = { locations: string; access: string; permits: string; seasonal: string };
 export type MockPlan = {
+  pricing?: Pricing;
   checks?: TravelChecks;
   routes?: Partial<Record<"train" | "bus" | "flight" | "car" | "bike" | "route", string>>;
   options?: { bus: number; flight: number; car: number; bike: number; tent: number; friends: number; hostel: number; homestay: number; resort: number };

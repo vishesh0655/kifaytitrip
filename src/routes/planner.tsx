@@ -1,3 +1,6 @@
+import { Spending } from "@/components/Spending";
+import { withRates, spendingRows } from "@/lib/spending";
+import type { Pricing } from "../../supabase/functions/_shared/trip-pricing";
 import { TravelChecks } from "@/components/TravelChecks";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -228,7 +231,9 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
   const [chosenTransport, setTransport] = useState<TransportMode>();
   const [chosenStay, setStay] = useState<StayTier>();
   const labels = plannerCopy[language];
-  const [plan, setPlan] = useState(preview);
+  const [original, setPlan] = useState(preview);
+  const [edits, setEdits] = useState<Partial<Pricing>>({});
+  const plan = withRates(original, input, edits);
   const [grant, setGrant] = useState<Grant | null>(null);
   const [passportCountry, setPassportCountry] = useState("");
   const [month, setMonth] = useState("");
@@ -236,11 +241,13 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
   const [updating, setUpdating] = useState(false);
   const [applied, setApplied] = useState("");
   const [failed, setFailed] = useState(false);
-  const defaults = defaultTripOptions(plan, input.style);
+  const defaults = defaultTripOptions(original, input.style);
   const transport = chosenTransport && plan.routes?.[chosenTransport] ? chosenTransport : defaults.transport;
   const stay = chosenStay ?? defaults.stay;
   const adjusted = adjustPlanBudget(plan, transport, stay);
   const perDay = Math.round(adjusted.total / input.days);
+  const rows = plan.pricing ? spendingRows(plan.pricing, input, transport, stay, labels.spending, labels.choices) : [];
+  const expenses = rows.length ? [...rows, { key: "buffer", label: labels.spending.buffer, amount: adjusted.buffer }] : adjusted.expenses;
   const preferences = { transport, ...(month ? { month } : {}), passportCountry: passportCountry.trim(), ...(input.days > 1 ? { stay } : {}), notes: notes.trim() };
   const selection = JSON.stringify(preferences);
   async function updateItinerary() {
@@ -261,7 +268,8 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
   async function unlock(proof: Grant) {
     if (!grant) {
       const next = await generateGeminiPlan(input, language, proof, preferences);
-      setPlan(next);
+      // Unlocking adds itinerary details without replacing the quote the visitor reviewed.
+      setPlan(original.pricing && original.routes ? { ...next, pricing: original.pricing, routes: original.routes } : next);
       setTransport(transport);
       setStay(stay);
       setApplied(selection);
@@ -301,7 +309,7 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
 
       <fieldset disabled={updating} aria-busy={updating} className="min-w-0">
       <Unlockable grant={grant} unlock={unlock} input={input}
-        plan={{ ...plan, ...adjusted, perDay, dayList: plan.dayList.map(d => ({ ...d, spend: perDay })) }} onEdit={onEdit}>
+        plan={{ ...plan, ...adjusted, expenses, perDay, dayList: plan.dayList.map(d => ({ ...d, spend: perDay })) }} onEdit={onEdit}>
         <BudgetAdjusterAndSplit
           input={input}
           plan={plan}
@@ -311,6 +319,9 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
           onTransportChange={setTransport}
           onStayChange={setStay}
         />
+        {plan.pricing && <Spending p={plan.pricing} mode={transport} stay={stay} days={input.days}
+          rows={rows} base={adjusted.base} buffer={adjusted.buffer}
+          onEdit={(key, value) => setEdits(prev => ({ ...prev, [key]: value }))} reset={() => setEdits({})} />}
         <div className="ticket liquid-glass grid gap-3 p-5 md:p-6">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid min-w-0 gap-2 text-sm">{labels.passport}
@@ -475,17 +486,6 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock }: {
                 </li>
               ))}
             </ul>
-          </div>
-          <div>
-            <h2 className="section-title">Expense breakdown</h2>
-            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-              {plan.expenses.map((e) => (
-                <div key={e.key} className="ticket p-4">
-                  <p className="text-xs text-muted-foreground">{e.label}</p>
-                  <p className="mt-1 font-display text-2xl"><AnimatedInr value={e.amount} /></p>
-                </div>
-              ))}
-            </div>
           </div>
           <PackingChecklist destination={where} />
         </div>
