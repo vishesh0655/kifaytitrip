@@ -30,6 +30,6 @@ for page in PdfReader(sys.argv[1]).pages:
         if start and end and all(re.fullmatch(r"[A-Za-z .()/-]+", s) for s in [start,end]):
             pairs.setdefault(tuple(sorted([start,end])),number)
 
-target = Path(__file__).resolve().parents[1] / "supabase/functions/gemini-plan/rail.json"
+target = Path(__file__).resolve().parents[1] / "supabase/functions/trip-plan/rail.json"
 target.write_text(json.dumps([[*pair,num] for pair,num in sorted(pairs.items())]), encoding="ascii")
 print(len(pairs))

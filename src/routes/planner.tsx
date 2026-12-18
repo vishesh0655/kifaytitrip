@@ -22,7 +22,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { Button } from "@/components/ui/button";
 import { TRAVEL_STYLES, whatsappSummary, type MockPlan, type Scope, type TravelStyle, type TripInput } from "@/lib/mock-plan";
 import { plannerSearch } from "@/lib/planner-search";
-import { generateGeminiPlan, PlanWithheld, UnknownPlace } from "@/lib/gemini";
+import { generateTripPlan, PlanWithheld, UnknownPlace } from "@/lib/trip-planner";
 import { plannerCopy, useLanguage } from "@/lib/language";
 
 export const Route = createFileRoute("/planner")({
@@ -127,7 +127,7 @@ function Planner() {
     setGenerating(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
     try {
-      const plan = await generateGeminiPlan(input, language, undefined, mode || amount || request.trim() ? {
+      const plan = await generateTripPlan(input, language, undefined, mode || amount || request.trim() ? {
         ...(mode ? { transport: mode } : amount ? { transport: "custom" as const } : {}),
         ...(amount ? { customFare: Number(amount) } : {}), notes: request.trim(),
       } : undefined);
@@ -353,7 +353,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, 
     setUpdating(true);
     setFailure("");
     try {
-      const next = await generateGeminiPlan(input, language, pendingGrant ?? grant ?? undefined, preferences);
+      const next = await generateTripPlan(input, language, pendingGrant ?? grant ?? undefined, preferences);
       if (pendingGrant) {
         setGrant(pendingGrant);
         setPendingGrant(null);
@@ -372,7 +372,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, 
   async function unlock(proof: Grant) {
     if (!grant) {
       try {
-        const next = await generateGeminiPlan(input, language, proof, preferences);
+        const next = await generateTripPlan(input, language, proof, preferences);
         setPlan(next);
       } catch {
         setPendingGrant(proof);

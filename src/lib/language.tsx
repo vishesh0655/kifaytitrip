@@ -102,7 +102,7 @@ export const plannerCopy = {
     refreshingTrip: "Updating itinerary…",
     refreshedTrip: "Itinerary updated",
     refreshError: "Couldn’t update your itinerary. Your previous plan is still available. Please try again.",
-    refreshHint: "Prices change instantly. Update with Gemini to adapt your schedule. Leave out private details.",
+    refreshHint: "Prices update instantly. Refresh the itinerary to include your changes. Leave out private details.",
     form: {
       less: "Decrease", more: "Increase", scope: "Destination type",
       needDestination: "Enter a destination.",
@@ -140,9 +140,9 @@ export const plannerCopy = {
     modeIssue: "We couldn’t confirm the transport or lodging for this route. Try another option or date.",
     verifiedRetry: "Payment verified. Retry loading your plan here without paying again.",
     lookupFailed: "We couldn’t verify your route. Please try again.",
-    intro: "Gemini uses your trip details to suggest a daily itinerary and estimate group costs.",
-    offline: "Gemini is unavailable. This is a sample itinerary with offline estimates.",
-    generated: "Planned with Gemini",
+    intro: "Get a day-by-day itinerary and a cost estimate for your group.",
+    offline: "The planner is unavailable. This sample itinerary uses offline estimates.",
+    generated: "Your trip plan",
   },
   hinglish: {
     unlock: "Apna itinerary unlock karein",
@@ -242,7 +242,7 @@ export const plannerCopy = {
     refreshingTrip: "Update ho raha hai…",
     refreshedTrip: "Itinerary update ho gayi",
     refreshError: "Update nahi hua. Purana plan abhi bhi hai. Dobara try karein.",
-    refreshHint: "Prices turant badalte hain. Schedule ke liye Gemini se update karein. Personal details na likhein.",
+    refreshHint: "Kharcha turant update hota hai. Badlav ke liye itinerary refresh karein. Personal details na likhein.",
     form: {
       less: "Kam karein", more: "Badhaayein", scope: "Destination type",
       needDestination: "Destination likhein.",
@@ -280,9 +280,9 @@ export const plannerCopy = {
     modeIssue: "Transport ya stay confirm nahi hua. Doosra option ya date try karein.",
     verifiedRetry: "Payment verify ho gayi. Dobara pay kiye bina yahin plan reload karein.",
     lookupFailed: "Route verify nahi hua. Dobara try karein.",
-    intro: "Gemini aapki trip details se daily itinerary aur group ka budget estimate banata hai.",
-    offline: "Gemini abhi available nahi hai. Yeh sample plan aur offline estimates hain.",
-    generated: "Gemini se banaya gaya plan",
+    intro: "Har din ka plan aur poore group ke kharche ka estimate paayein.",
+    offline: "Planner abhi available nahi hai. Yeh sample plan hai, jismein offline estimates hain.",
+    generated: "Aapka trip plan",
   },
   hi: {
     unlock: "यात्रा योजना अनलॉक करें",
@@ -382,7 +382,7 @@ export const plannerCopy = {
     refreshingTrip: "योजना बदल रही है…",
     refreshedTrip: "योजना बदल गई",
     refreshError: "योजना नहीं बदल सकी। पुरानी योजना उपलब्ध है। फिर कोशिश करें।",
-    refreshHint: "खर्च तुरंत बदलता है। समय-सारणी बदलने के लिए Gemini से योजना बदलें। निजी जानकारी न लिखें।",
+    refreshHint: "खर्च तुरंत बदलता है। बदलाव शामिल करने के लिए योजना अपडेट करें। निजी जानकारी न लिखें।",
     form: {
       less: "घटाएँ", more: "बढ़ाएँ", scope: "गंतव्य का प्रकार",
       needDestination: "गंतव्य लिखें।",
@@ -420,9 +420,9 @@ export const plannerCopy = {
     modeIssue: "सफ़र या ठहरने के विकल्प की पुष्टि नहीं हुई। दूसरा विकल्प या तारीख चुनें।",
     verifiedRetry: "भुगतान की पुष्टि हो गई है। दोबारा भुगतान किए बिना योजना यहीं लोड करें।",
     lookupFailed: "मार्ग की पुष्टि नहीं हो सकी। कृपया फिर से कोशिश करें।",
-    intro: "Gemini आपकी यात्रा की जानकारी से हर दिन की योजना और समूह के खर्च का अनुमान बनाता है।",
-    offline: "Gemini अभी उपलब्ध नहीं है। यह उदाहरण यात्रा योजना और ऑफ़लाइन खर्च का अनुमान है।",
-    generated: "Gemini से बनी योजना",
+    intro: "हर दिन की योजना और पूरे समूह के खर्च का अनुमान पाएँ।",
+    offline: "अभी योजना नहीं बन सकी। इस उदाहरण में खर्च के ऑफ़लाइन अनुमान हैं।",
+    generated: "आपकी यात्रा की योजना",
   },
 };
 const hinglish = {

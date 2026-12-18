@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Language } from "./language";
 import { CONTINGENCY_RATE, type TripInput, type TravelChecks } from "./mock-plan";
 
-const endpoint = "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/gemini-plan";
+const endpoint = "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/trip-plan";
 export class PlanWithheld extends Error {
   constructor(readonly reason: string) {
     super("Plan withheld");
@@ -35,7 +35,7 @@ const responseSchema = z.object({
   })),
 });
 
-export async function generateGeminiPlan(input: TripInput, language: Language, grant?: Grant,
+export async function generateTripPlan(input: TripInput, language: Language, grant?: Grant,
   preferences?: { transport?: TransportMode; customFare?: number; stay?: StayTier; passportCountry?: string; month?: string; notes: string }) {
   const response = await fetch(endpoint, {
     method: "POST",
@@ -49,7 +49,7 @@ export async function generateGeminiPlan(input: TripInput, language: Language, g
     throw new UnknownPlace(fields.parse(payload.invalid), z.record(z.array(text)).parse(payload.suggestions ?? {}));
   }
   if (response.status === 409) throw new PlanWithheld((await response.json()).reason);
-  if (!response.ok) throw new Error("Gemini unavailable");
+  if (!response.ok) throw new Error("Trip planner unavailable");
   const payload = await response.json();
   if (!grant) {
     const { base, spots, costs, days, options, routes, checks, rates } = z.object({

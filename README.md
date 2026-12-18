@@ -37,7 +37,7 @@ npm i
 npm run dev
 ```
 
-Google sign-in requires the Google provider in Supabase Auth and the app?s /auth/callback URL in the redirect allowlist. The planner calls the gemini-plan Supabase Edge Function. Set GEMINI_API_KEY in Edge Functions secrets, then deploy with supabase functions deploy gemini-plan --project-ref YOUR_PROJECT_REF. The public endpoint is configured in src/lib/gemini.ts.
+Google sign-in requires the Google provider in Supabase Auth and the app?s /auth/callback URL in the redirect allowlist. The planner calls the trip-plan Supabase Edge Function. Set GEMINI_API_KEY in Edge Functions secrets, then deploy with supabase functions deploy trip-plan --project-ref YOUR_PROJECT_REF. The public endpoint is configured in src/lib/trip-planner.ts.
 
 ### Village directory
 
@@ -59,6 +59,6 @@ Bus only allows changes of bus. Train + bus combines indexed rail endpoints and 
 Use Node 22.13+ and run `npm ci`. Copy `.env.example` to `.env` for a new workspace. Keep the Razorpay secret and a separate random 32-byte hex `TRIP_GRANT_SECRET` server-side. Only the public key ID belongs in `VITE_RAZORPAY_KEY_ID`.
 
 - Run `npm run dev` and open /planner. With `VITE_USE_HOSTED_CHECKOUT=false`, TanStack handles POST /api/create-order and /api/verify-payment. Set it to true to use the deployed payment function in development.
-- Both static builds use the Supabase razorpay function. Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and TRIP_GRANT_SECRET in Supabase secrets. Deploy razorpay and gemini-plan together. Set the GitHub Actions variable VITE_RAZORPAY_KEY_ID to the corresponding public ID and rebuild both sites.
+- Both static builds use the Supabase razorpay function. Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and TRIP_GRANT_SECRET in Supabase secrets. Deploy razorpay and trip-plan together. Set the GitHub Actions variable VITE_RAZORPAY_KEY_ID to the corresponding public ID and rebuild both sites.
 - Create an order with plan (starter or vip), trip (the tripKey hash), and optionally upgrade and starterSignature. The server sets the INR amount in paise. Verification takes the same purchase and Razorpay's three callback fields. Only a matching captured payment issues a trip grant.
 - Use test keys and [Razorpay test payment methods](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) to check success, failure and cancellation. Test payments grant access on public test deployments. Before live use, replace the test keys, rotate TRIP_GRANT_SECRET to invalidate test grants, enable automatic capture and rebuild. No database migration is needed.

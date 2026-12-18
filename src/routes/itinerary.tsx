@@ -1,6 +1,6 @@
 import { TravelChecks } from "@/components/TravelChecks";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { generateGeminiPlan, type Plan } from "@/lib/gemini";
+import { generateTripPlan, type Plan } from "@/lib/trip-planner";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { LockKeyhole, Printer, Share2, CreditCard } from "lucide-react";
@@ -52,7 +52,7 @@ function ItineraryPage() {
     setError(null);
     setPlan(null);
     try {
-      const result = await generateGeminiPlan({
+      const result = await generateTripPlan({
         scope: "place", destination: d.region, origin: "", stopover: "",
         days: d.days, travellers: 2, budget: d.budget, style: "Comfort",
       }, language);

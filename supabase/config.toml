@@ -3,7 +3,7 @@ project_id = "rnykqvozscilspwzdmam"
 [functions.telegram-note]
 verify_jwt = false
 
-[functions.gemini-plan]
+[functions.trip-plan]
 verify_jwt = false
 
 [functions.razorpay]

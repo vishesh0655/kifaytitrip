@@ -25,5 +25,5 @@ for (const line of readFileSync(process.argv[2], "utf8").split(/\r?\n/)) {
 
 const data = [...districts.keys()].sort().map(key =>
   JSON.stringify([...key.split("|"), "|" + [...districts.get(key)].sort().join("|") + "|"]));
-writeFileSync(new URL("../supabase/functions/gemini-plan/india.json", import.meta.url),
+writeFileSync(new URL("../supabase/functions/trip-plan/india.json", import.meta.url),
   "[\n" + data.join(",\n") + "\n]\n");
