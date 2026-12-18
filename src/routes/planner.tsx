@@ -6,7 +6,7 @@ import { TravelChecks } from "@/components/TravelChecks";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Sparkles, Copy, Pencil, Share2, Check, Lock, History } from "lucide-react";
+import { Minus, Plus, Sparkles, Copy, Pencil, Share2, Check, Lock, History } from "lucide-react";
 import { toast } from "sonner";
 import { UnlockCheckout } from "@/components/UnlockCheckout";
 import { AnimatedInr } from "@/components/AnimatedNumber";
@@ -78,7 +78,9 @@ function Planner() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => {
     if (Object.keys(errors).length && Object.values(errors).every(Boolean)) {
-      document.querySelector(".trip-form [role=alert]")?.scrollIntoView({ block: "center" });
+      const field = document.querySelector<HTMLElement>('.trip-form [aria-invalid="true"]');
+      field?.focus({ preventScroll: true });
+      (field ?? document.querySelector(".trip-form [role=alert]"))?.scrollIntoView({ block: "center" });
     }
   }, [errors]);
   const [result, setResult] = useState<{ input: TripInput; plan: MockPlan } | null>(null);
@@ -206,11 +208,21 @@ function Planner() {
             )}
             <form noValidate onSubmit={submit} className="trip-form ticket mt-8 p-5 md:p-8 grid gap-5">
               <Err k="route" />
-              <div role="radiogroup" aria-label="Destination type" className="flex gap-2">
+              <div role="radiogroup" aria-label={labels.form.scope}
+                onKeyDown={event => {
+                  const step = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 :
+                    ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0;
+                  if (!step) return;
+                  event.preventDefault();
+                  const items = Array.from(event.currentTarget.querySelectorAll("button"));
+                  const next = items[(items.indexOf(event.target as HTMLButtonElement) + step + items.length) % items.length];
+                  next?.focus();
+                  next?.click();
+                }} className="flex gap-2">
                 {(["place", "state", "country"] as Scope[]).map((s) => {
                   const active = form.scope === s;
                   return (
-                    <button key={s} type="button" role="radio" aria-checked={active} onClick={() => set("scope", s)}
+                    <button key={s} type="button" role="radio" tabIndex={active ? 0 : -1} aria-checked={active} onClick={() => set("scope", s)}
                       className={`relative flex-1 rounded-full border px-4 py-2 text-sm font-medium capitalize transition-colors ${active ? "border-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
                       {active && (
                         <motion.span
@@ -226,7 +238,7 @@ function Planner() {
               </div>
               <div>
                 <label htmlFor="destination" className="field-label">{form.scope === "place" ? labels.form.destination : labels.form[form.scope]}</label>
-                <input id="destination" className="field" maxLength={100} value={form.destination} onChange={(e) => set("destination", e.target.value)} placeholder={form.scope === "place" ? "Manali" : form.scope === "state" ? "Rajasthan" : "Vietnam"} />
+                <input id="destination" name="destination" enterKeyHint="next" autoCapitalize="words" aria-invalid={!!errors["destination"]} className="field" maxLength={100} value={form.destination} onChange={(e) => set("destination", e.target.value)} placeholder={form.scope === "place" ? "Manali" : form.scope === "state" ? "Rajasthan" : "Vietnam"} />
                 <Err k="destination" />
                 <p className="village-tip mt-2 text-sm text-muted-foreground">
                   {plannerCopy[language].villageTip}
@@ -234,31 +246,41 @@ function Planner() {
               </div>
               <div>
                   <label htmlFor="origin" className="field-label">{labels.form.from}</label>
-                  <input id="origin" className="field" maxLength={100} value={form.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Delhi" />
+                  <input id="origin" name="origin" enterKeyHint="next" autoCapitalize="words" aria-invalid={!!errors["origin"]} className="field" maxLength={100} value={form.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Delhi" />
                   <Err k="origin" />
               </div>
-              <div className="trip-numbers grid gap-5 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="days" className="field-label">{labels.form.days}</label>
-                  <input id="days" className="field" inputMode="numeric" type="number" min={1} max={30} value={form.days} onChange={(e) => set("days", e.target.value)} />
-                  <Err k="days" />
-                </div>
-                <div>
-                  <label htmlFor="travellers" className="field-label">{labels.form.people}</label>
-                  <input id="travellers" className="field" inputMode="numeric" type="number" min={1} max={20} value={form.travellers} onChange={(e) => set("travellers", e.target.value)} />
-                  <Err k="travellers" />
-                </div>
+              <div className="trip-numbers grid gap-5 sm:grid-cols-3" data-tight={form.style === "Very Tight Budget"}>
+                {(["days", "travellers"] as const).map(key => {
+                  const label = key === "days" ? labels.form.days : labels.form.people;
+                  const max = key === "days" ? 30 : 20;
+                  const count = Number(form[key]);
+                  const step = (by: number) => set(key, String(Math.min(max, Math.max(1, Math.trunc(count) + by))));
+                  return (
+                    <div key={key}>
+                      <label htmlFor={key} className="field-label">{label}</label>
+                      <div className="count-field">
+                        <button type="button" disabled={count <= 1} onClick={() => step(-1)}
+                          aria-label={labels.form.less + " · " + label}><Minus size={17} /></button>
+                        <input id={key} className="field" inputMode="numeric" type="number" min={1} max={max}
+                          value={form[key]} aria-invalid={!!errors[key]} onChange={e => set(key, e.target.value)} />
+                        <button type="button" disabled={count >= max} onClick={() => step(1)}
+                          aria-label={labels.form.more + " · " + label}><Plus size={17} /></button>
+                      </div>
+                      <Err k={key} />
+                    </div>
+                  );
+                })}
                 <div>
                   <label htmlFor="budget" className="field-label">{labels.form.budget}</label>
-                  <input id="budget" className="field" inputMode="numeric" type="number" min={1} max={100000000} step={1} value={form.budget} onChange={(e) => set("budget", e.target.value)} />
+                  <input id="budget" aria-invalid={!!errors["budget"]} className="field" inputMode="numeric" type="number" min={1} max={100000000} step={1} value={form.budget} onChange={(e) => set("budget", e.target.value)} />
                   <Err k="budget" />
                 </div>
-              </div>
-              <div>
+                <div className="trip-style">
                 <label htmlFor="style" className="field-label">{labels.form.style}</label>
                 <select id="style" className="field" value={form.style} onChange={(e) => set("style", e.target.value)}>
                   {TRAVEL_STYLES.map((s) => <option key={s} value={s}>{s === "Very Tight Budget" ? labels.tight : s}</option>)}
                 </select>
+                </div>
               </div>
               {form.style === "Very Tight Budget" && <p className="text-sm text-primary">{labels.tightHint}</p>}
               <label className="grid gap-2 text-sm">{labels.modes}
@@ -272,7 +294,7 @@ function Planner() {
               <PhoneSection title={labels.form.extra} initial={!!(form.stopover || fare || notes || errors["stopover"])} hint={form.stopover} requiredOpen={!!errors["stopover"]}>
                 <div>
                   <label htmlFor="stopover" className="field-label">{labels.form.stop}</label>
-                  <input id="stopover" className="field" maxLength={100} value={form.stopover} onChange={(e) => set("stopover", e.target.value)} placeholder="Chandigarh" />
+                  <input id="stopover" autoCapitalize="words" aria-invalid={!!errors["stopover"]} className="field" maxLength={100} value={form.stopover} onChange={(e) => set("stopover", e.target.value)} placeholder="Chandigarh" />
                   <Err k="stopover" />
                 </div>
               <FareInput value={fare} change={setFare} />

@@ -104,6 +104,7 @@ export const plannerCopy = {
     refreshError: "Couldn’t update your itinerary. Your previous plan is still available. Please try again.",
     refreshHint: "Prices change instantly. Update with Gemini to adapt your schedule. Leave out private details.",
     form: {
+      less: "Decrease", more: "Increase", scope: "Destination type",
       needDestination: "Enter a destination.",
       needOrigin: "Enter your starting point.",
       extra: "Stopover, fare & requests",
@@ -243,6 +244,7 @@ export const plannerCopy = {
     refreshError: "Update nahi hua. Purana plan abhi bhi hai. Dobara try karein.",
     refreshHint: "Prices turant badalte hain. Schedule ke liye Gemini se update karein. Personal details na likhein.",
     form: {
+      less: "Kam karein", more: "Badhaayein", scope: "Destination type",
       needDestination: "Destination likhein.",
       needOrigin: "Kahan se chalenge?",
       extra: "Stopover, kiraya aur requests",
@@ -382,6 +384,7 @@ export const plannerCopy = {
     refreshError: "योजना नहीं बदल सकी। पुरानी योजना उपलब्ध है। फिर कोशिश करें।",
     refreshHint: "खर्च तुरंत बदलता है। समय-सारणी बदलने के लिए Gemini से योजना बदलें। निजी जानकारी न लिखें।",
     form: {
+      less: "घटाएँ", more: "बढ़ाएँ", scope: "गंतव्य का प्रकार",
       needDestination: "गंतव्य लिखें।",
       needOrigin: "यात्रा कहाँ से शुरू करेंगे?",
       extra: "पड़ाव, किराया और पसंद",

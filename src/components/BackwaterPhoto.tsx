@@ -13,6 +13,13 @@ export function BackwaterPhoto({ active = true }: { active?: boolean }) {
     const canvas = overlay.current;
     const still = image.current;
     if (!active || !canvas || !still) return;
+    // Maintain the same crop while reducing the number of pixels painted per frame.
+    const mobile = window.matchMedia("(max-width: 767px)");
+    const resize = () => {
+      canvas.width = mobile.matches ? 960 : 1920;
+      canvas.height = mobile.matches ? 512 : 1024;
+    };
+    resize();
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -24,7 +31,7 @@ export function BackwaterPhoto({ active = true }: { active?: boolean }) {
 
     function paint(now: number) {
       frame = requestAnimationFrame(paint);
-      if (now - previous < 1000 / 24) return;
+      if (now - previous < 1000 / (mobile.matches ? 16 : 24)) return;
       previous = now;
       const time = now / 1000;
       ctx!.save();
@@ -56,12 +63,14 @@ export function BackwaterPhoto({ active = true }: { active?: boolean }) {
     });
     observer.observe(canvas);
     still.addEventListener("load", update);
+    mobile.addEventListener("change", resize);
     motion.addEventListener("change", update);
     document.addEventListener("visibilitychange", update);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       still.removeEventListener("load", update);
+      mobile.removeEventListener("change", resize);
       motion.removeEventListener("change", update);
       document.removeEventListener("visibilitychange", update);
     };

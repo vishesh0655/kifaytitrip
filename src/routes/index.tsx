@@ -1,8 +1,6 @@
 import { useLiquidGlass } from "@/hooks/use-liquid-glass";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { motion, useScroll, useSpring } from "motion/react";
 import { ArrowRight, ArrowDown, Sparkles, MapPin, CalendarDays, Wallet, MessageCircle, Route as RouteIcon, Zap, Check, Share2 } from "lucide-react";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -13,8 +11,6 @@ import { useWelcomeCopy } from "@/lib/language";
 import backwaters from "@/assets/india-backwaters.jpg";
 import mountains from "@/assets/himalayas.jpg";
 import taj from "@/assets/taj-mahal.jpg";
-
-gsap.registerPlugin(ScrollTrigger);
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
@@ -51,75 +47,81 @@ function Home() {
     if (typeof window === "undefined") return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    const ctx = gsap.context(() => {
-      // Staggered blur-rise hero choreography
-      gsap.from("[data-hero-stagger]", {
-        opacity: 0,
-        y: 26,
-        filter: "blur(10px)",
-        duration: 0.95,
-        stagger: 0.09,
-        ease: "power3.out",
-        clearProps: "transform,opacity,filter",
-      });
+    if (window.matchMedia("(max-width: 767px)").matches) return;
+    let disposed = false;
+    let ctx: gsap.Context | undefined;
+    void Promise.all([import("gsap"), import("gsap/ScrollTrigger")]).then(([{ gsap }, { ScrollTrigger }]) => {
+      if (disposed) return;
+      gsap.registerPlugin(ScrollTrigger);
+      ctx = gsap.context(() => {
+        // Staggered blur-rise hero choreography
+        gsap.from("[data-hero-stagger]", {
+          opacity: 0,
+          y: 26,
+          filter: "blur(10px)",
+          duration: 0.95,
+          stagger: 0.09,
+          ease: "power3.out",
+          clearProps: "transform,opacity,filter",
+        });
 
-      gsap.from("[data-hero-meta]", {
-        opacity: 0,
-        scale: 0.92,
-        y: 14,
-        duration: 0.9,
-        delay: 0.35,
-        stagger: 0.12,
-        ease: "power3.out",
-        clearProps: "transform,opacity",
-      });
+        gsap.from("[data-hero-meta]", {
+          opacity: 0,
+          scale: 0.92,
+          y: 14,
+          duration: 0.9,
+          delay: 0.35,
+          stagger: 0.12,
+          ease: "power3.out",
+          clearProps: "transform,opacity",
+        });
 
-      // Scroll-scrubbed hero photo parallax
-      gsap.to(".hero-photo", {
-        yPercent: 14,
-        scale: 1.07,
-        ease: "none",
-        scrollTrigger: {
-          trigger: ".welcome-hero",
-          start: "top top",
-          end: "bottom top",
-          scrub: true,
-        },
-      });
+        // Scroll-scrubbed hero photo parallax
+        gsap.to(".hero-photo", {
+          yPercent: 14,
+          scale: 1.07,
+          ease: "none",
+          scrollTrigger: {
+            trigger: ".welcome-hero",
+            start: "top top",
+            end: "bottom top",
+            scrub: true,
+          },
+        });
 
-      // Scroll-triggered feature cards
-      gsap.from("[data-feature-card]", {
-        opacity: 0,
-        y: 28,
-        duration: 0.85,
-        stagger: 0.12,
-        ease: "power3.out",
-        clearProps: "transform,opacity",
-        scrollTrigger: {
-          trigger: "[data-features-grid]",
-          start: "top 86%",
-          once: true,
-        },
-      });
+        // Scroll-triggered feature cards
+        gsap.from("[data-feature-card]", {
+          opacity: 0,
+          y: 28,
+          duration: 0.85,
+          stagger: 0.12,
+          ease: "power3.out",
+          clearProps: "transform,opacity",
+          scrollTrigger: {
+            trigger: "[data-features-grid]",
+            start: "top 86%",
+            once: true,
+          },
+        });
 
-      // Scroll-triggered circuit cards
-      gsap.from("[data-circuit-card]", {
-        opacity: 0,
-        y: 32,
-        scale: 0.97,
-        duration: 0.9,
-        stagger: 0.14,
-        ease: "power3.out",
-        clearProps: "transform,opacity",
-        scrollTrigger: {
-          trigger: "[data-circuits-grid]",
-          start: "top 86%",
-          once: true,
-        },
-      });
-    }, pageRef);
-
-    return () => ctx.revert();
+        // Scroll-triggered circuit cards
+        gsap.from("[data-circuit-card]", {
+          opacity: 0,
+          y: 32,
+          scale: 0.97,
+          duration: 0.9,
+          stagger: 0.14,
+          ease: "power3.out",
+          clearProps: "transform,opacity",
+          scrollTrigger: {
+            trigger: "[data-circuits-grid]",
+            start: "top 86%",
+            once: true,
+          },
+        });
+      }, pageRef);
+    }).catch(() => ctx?.revert());
+    return () => { disposed = true; ctx?.revert(); };
   }, []);
 
   async function shareSite() {
@@ -136,7 +138,7 @@ function Home() {
         <div className="scene-layer" aria-hidden={scene !== 0} data-active={scene === 0}><BackwaterPhoto active={scene === 0} /></div>
         {views.slice(1).map((photo, i) => (
           <div key={photo} className="scene-layer" data-active={scene === i + 1}>
-            <img src={photo} alt="" className="hero-photo" />
+            <img src={photo} fetchPriority={scene === i + 1 ? "high" : "low"} decoding="async" alt="" className="hero-photo" />
           </div>
         ))}
         <div className="hero-shade" />
@@ -159,7 +161,7 @@ function Home() {
             <div className="scene-strip">
               {views.map((photo, i) => (
                 <button key={photo} type="button" aria-label={c.views[i]} aria-pressed={scene === i} onClick={() => setScene(i)}>
-                  <img src={photo} alt="" />
+                  <img src={photo} fetchPriority="low" alt="" />
                 </button>
               ))}
             </div>
@@ -173,8 +175,8 @@ function Home() {
             className="quick-bar"
             onSubmit={(e) => { e.preventDefault(); navigate({ to: "/planner", search: { destination: destination.trim(), days: Number(days) } }); }}
           >
-            <div className="quick-field"><MapPin className="size-5 text-welcome-teal" /><div className="min-w-0 flex-1"><label htmlFor="quick-destination">{c.where}</label><input id="quick-destination" required maxLength={100} value={destination} onChange={(e) => setDestination(e.target.value)} placeholder={c.placeholder} /></div></div>
-            <div className="quick-field quick-days"><CalendarDays className="size-5 text-welcome-teal" /><div><label htmlFor="quick-days">{c.days}</label><select id="quick-days" value={days} onChange={(e) => setDays(e.target.value)}>{[3,4,5,7,10,14].map((n) => <option key={n} value={n}>{n} {c.nights}</option>)}</select></div></div>
+            <div className="quick-field"><MapPin className="size-5 text-welcome-teal" /><div className="min-w-0 flex-1"><label htmlFor="quick-destination">{c.where}</label><input id="quick-destination" name="destination" enterKeyHint="go" autoCapitalize="words" required maxLength={100} value={destination} onChange={(e) => setDestination(e.target.value)} placeholder={c.placeholder} /></div></div>
+            <div className="quick-field quick-days"><CalendarDays className="size-5 text-welcome-teal" /><div><label htmlFor="quick-days">{c.days}</label><select id="quick-days" name="days" value={days} onChange={(e) => setDays(e.target.value)}>{[3,4,5,7,10,14].map((n) => <option key={n} value={n}>{n} {c.nights}</option>)}</select></div></div>
             <Magnetic className="w-full md:w-auto">
               <Button type="submit" className="welcome-cta btn-shine h-12 w-full px-6 md:w-auto"><Sparkles />{c.generate}<ArrowRight /></Button>
             </Magnetic>
@@ -212,7 +214,7 @@ function Home() {
                 key={trip.destination}
               >
                 <div className="circuit-image"><img src={trip.image} width={1024} height={768} loading="lazy" alt={c.circuitNames[i]} /><span><CalendarDays className="size-3.5" />{trip.days} {c.nights}</span></div>
-                <div className="p-5"><p className="text-xs font-semibold text-welcome-teal">{trip.tag}</p><h3 className="mt-2 font-display text-2xl">{c.circuitNames[i]}</h3><p className="mt-2 text-sm text-welcome-muted">{c.routes[i]}</p><Button asChild variant="ghost" className="mt-5 w-full justify-between border-t border-welcome-line rounded-none px-0 text-welcome-teal hover:bg-transparent"><Link to="/planner" search={{ destination: trip.destination, days: trip.days }}>{c.planCircuit}<ArrowRight /></Link></Button></div>
+                <div className="p-5"><p className="text-xs font-semibold text-welcome-teal">{trip.tag}</p><h3 className="mt-2 font-display text-2xl">{c.circuitNames[i]}</h3><p className="mt-2 text-sm text-welcome-muted">{c.routes[i]}</p><Button asChild variant="ghost" className="mt-5 w-full justify-between border-t border-welcome-line rounded-none px-0 text-welcome-teal hover:bg-transparent"><Link aria-label={c.planCircuit + " · " + c.circuitNames[i]} to="/planner" search={{ destination: trip.destination, days: trip.days }}><span>{c.planCircuit}</span><ArrowRight /></Link></Button></div>
               </motion.article>
             ))}
           </div>
