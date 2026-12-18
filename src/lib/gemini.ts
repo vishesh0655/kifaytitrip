@@ -6,6 +6,11 @@ import type { Language } from "./language";
 import { CONTINGENCY_RATE, type TripInput, type TravelChecks } from "./mock-plan";
 
 const endpoint = "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/gemini-plan";
+export class PlanWithheld extends Error {
+  constructor(readonly reason: string) {
+    super("Plan withheld");
+  }
+}
 export class UnknownPlace extends Error {
   constructor(readonly fields: ("origin" | "destination" | "stopover")[], readonly suggestions: Record<string, string[]> = {}) {
     super("Unrecognized place");
@@ -36,13 +41,14 @@ export async function generateGeminiPlan(input: TripInput, language: Language, g
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...input, language, grant, preferences }),
-    signal: AbortSignal.timeout(88000),
+    signal: AbortSignal.timeout(108000),
   });
   if (response.status === 422) {
     const fields = z.array(z.enum(["origin", "destination", "stopover"])).nonempty();
     const payload = await response.json();
     throw new UnknownPlace(fields.parse(payload.invalid), z.record(z.array(text)).parse(payload.suggestions ?? {}));
   }
+  if (response.status === 409) throw new PlanWithheld((await response.json()).reason);
   if (!response.ok) throw new Error("Gemini unavailable");
   const payload = await response.json();
   if (!grant) {

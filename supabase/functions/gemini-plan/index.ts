@@ -1,3 +1,4 @@
+import { reviewReason, correction, applyReview, validDraft, reviewDraft } from "./review.ts";
 import { initialPricing, priceTrip, rateKeys } from "../_shared/trip-pricing.ts";
 import { z } from "npm:zod@3.25.76";
 import { tripKey, verifyGrant } from "../_shared/access.ts";
@@ -69,6 +70,8 @@ Deno.serve(async (request) => {
   const input = tripSchema.safeParse(body);
   if (!input.success) return fail(400);
   const trip = input.data;
+  const withheld = (reason = "transport") => Response.json({ error: "plan_check_failed", reason }, { status: 409, headers });
+  if (trip.preferences?.transport === "custom" && trip.preferences.customFare === undefined) return fail(400);
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) return fail(503);
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "anonymous";
@@ -133,10 +136,11 @@ Deno.serve(async (request) => {
   const restrictRoad = countries.size > 1 || islands;
   const train = !restrictRoad && countries.has("india") ? railLink(verifiedLocations.origin, verifiedLocations.destination, trip.stopover, trip.scope) : "";
   if (trip.preferences && ((!train && trip.preferences.transport === "train") ||
-    (restrictRoad && ["car", "bus", "bike"].includes(trip.preferences.transport ?? "")))) trip.preferences.transport = "route";
+    (restrictRoad && ["car", "bus", "bike"].includes(trip.preferences.transport ?? "")))) return withheld();
   schema.properties.routes = object({ bus: text, flight: text, car: text, bike: text, route: text });
   schema.properties.checks = object({ access: text, seasonal: text });
   const instructions = [
+    "If only a flight can fit the trip, explicitly give the airport pair, transfers and plausible fares even on a tight budget. Reserve arrival and acclimatization time for high altitude, avoid rushing to higher sites. Do not suggest travel that cannot fit in the requested time. Avoid unverified claims, placeholder text or hyperlinks. Never invent a return journey duration, ticket availability, visa exemption, opening date or restaurant. For unconfirmed lodging types use a zero rate rather than inventing a price. Give the hotel comparison rate for overnight stays.",
     train ? "The indexed rail endpoints are " + train + ". rates.transport is the per-person round trip for that rail option including local transport."
       : "No through rail service has been verified. Do NOT suggest trains, railway stations or rail travel anywhere. rates.transport is a realistic per-person round-trip estimate for the practical combination of transfers described in routes.route.",
     restrictRoad ? "Do not propose through road services across borders or to islands. Use routes.route for transfers." : "",
@@ -170,55 +174,73 @@ Deno.serve(async (request) => {
     ].join(" "),
   ].join(" ");
   try {
-    const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      signal: AbortSignal.timeout(65000),
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: instructions }] },
-        contents: [{ role: "user", parts: [{ text: JSON.stringify({ ...trip, verifiedLocations }) }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseJsonSchema: schema,
-          maxOutputTokens: 3200 + trip.days * 550,
-        },
-      }),
-    });
-    if (!upstream.ok) {
-      console.error("Gemini response status", upstream.status);
-      return fail(upstream.status === 429 ? 429 : 502);
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent";
+    const deadline = Date.now() + 73000;
+    let revision = "";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        signal: AbortSignal.timeout(Math.min(65000, Math.max(1, deadline - Date.now()))),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: instructions + " " + revision }] },
+          contents: [{ role: "user", parts: [{ text: JSON.stringify({ ...trip, verifiedLocations }) }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseJsonSchema: schema,
+            maxOutputTokens: 3200 + trip.days * 550,
+          },
+        }),
+      });
+      if (!upstream.ok) {
+        console.error("Gemini response status", upstream.status);
+        return fail(upstream.status === 429 ? 429 : 502);
+      }
+      const candidate = (await upstream.json()).candidates?.[0];
+      if (candidate?.finishReason !== "STOP") return fail(502);
+      const plan = JSON.parse(candidate.content.parts.at(-1).text);
+      const rates = z.record(z.number().int().min(0).max(1000000)).parse(plan.rates);
+      if (!rateKeys.every(key => key in rates)) return fail(502);
+      const pricing = initialPricing(plan.rates, trip.travellers);
+      const { costs, options } = priceTrip(pricing, trip.days, trip.travellers);
+      plan.costs = costs;
+      plan.options = options;
+      if (!rates.fuelPrice || (trip.origin && trip.origin !== trip.destination && (!rates.outboundKm || !rates.returnKm))) {
+        plan.routes.car = plan.routes.bike = "";
+      }
+      plan.routes = routeDetails(costs.transport > 0 ? train : "", plan.routes, plan.options, restrictRoad);
+      if (plan.routes.route && trip.preferences?.transport !== "custom" && trip.origin && trip.origin !== trip.destination && !costs.transport) return fail(502);
+      if (!validDraft(plan, trip.days, paid)) {
+        if (attempt || Date.now() + 10000 > deadline) return withheld("incomplete");
+        revision = "Rebuild the incomplete draft. Supply distinct day activities, complete meal and hotel rates and all required fields, without placeholders.";
+        continue;
+      }
+      const verdict = await reviewDraft(endpoint, key, {
+        trip, verifiedLocations, preview: !paid, indexedRail: train, draft: plan,
+      });
+      revision = correction(verdict);
+      if (revision && !attempt && Date.now() + 10000 < deadline) continue;
+      if (!applyReview(plan, verdict, trip.preferences?.transport,
+        trip.days > 1 ? trip.preferences?.stay : undefined)) return withheld(reviewReason(verdict));
+      const context = [...Object.values(verifiedLocations), plan.checks.access,
+        ...plan.days.flatMap((day: Record<string, string>) => Object.values(day))].join(" ");
+      plan.checks.permits = permitChecklist(context, trip.language);
+      plan.checks.locations = [...locations, ...countries].join(" · ");
+      if (!paid) {
+        if (plan.days?.length !== countDays) return fail(502);
+        const { transport, stays, other } = plan.costs;
+        const base = transport + stays + other;
+        if (!Number.isSafeInteger(base) || base <= 0) return fail(502);
+        const days = plan.days.map(({ title, morning, afternoon, evening, tip }: Record<string, string>) =>
+          trip.days === 1 ? { title, morning, afternoon } : { title, morning, afternoon, evening, tip });
+        return Response.json({ preview: true, base, days, costs, rates,
+          options: plan.options, routes: plan.routes, checks: plan.checks, spots: trip.origin ? [] : plan.spots }, { headers });
+      }
+      if (plan.days?.length !== trip.days) return fail(502);
+      const { summary, spots, food, days, routes, checks } = plan;
+      return Response.json({ summary, spots, food, days, routes, checks, rates, costs, options }, { headers });
     }
-    const candidate = (await upstream.json()).candidates?.[0];
-    if (candidate?.finishReason !== "STOP") return fail(502);
-    const plan = JSON.parse(candidate.content.parts.at(-1).text);
-    const rates = z.record(z.number().int().min(0).max(1000000)).parse(plan.rates);
-    if (!rateKeys.every(key => key in rates)) return fail(502);
-    const pricing = initialPricing(plan.rates, trip.travellers);
-    const { costs, options } = priceTrip(pricing, trip.days, trip.travellers);
-    plan.costs = costs;
-    plan.options = options;
-    if (!rates.fuelPrice || (trip.origin && trip.origin !== trip.destination && (!rates.outboundKm || !rates.returnKm))) {
-      plan.routes.car = plan.routes.bike = "";
-    }
-    plan.routes = routeDetails(costs.transport > 0 ? train : "", plan.routes, plan.options, restrictRoad);
-    if (plan.routes.route && trip.preferences?.transport !== "custom" && trip.origin && trip.origin !== trip.destination && !costs.transport) return fail(502);
-    if (!plan.checks?.access || !plan.checks.seasonal) return fail(502);
-    const context = [...Object.values(verifiedLocations), plan.checks.access,
-      ...plan.days.flatMap((day: Record<string, string>) => Object.values(day))].join(" ");
-    plan.checks.permits = permitChecklist(context, trip.language);
-    plan.checks.locations = [...locations, ...countries].join(" · ");
-    if (!paid) {
-      if (plan.days?.length !== countDays) return fail(502);
-      const { transport, stays, other } = plan.costs;
-      const base = transport + stays + other;
-      if (!Number.isSafeInteger(base) || base <= 0) return fail(502);
-      const days = plan.days.map(({ title, morning, afternoon, evening, tip }: Record<string, string>) =>
-        trip.days === 1 ? { title, morning, afternoon } : { title, morning, afternoon, evening, tip });
-      return Response.json({ preview: true, base, days, costs, rates,
-        options: plan.options, routes: plan.routes, checks: plan.checks, spots: trip.origin ? [] : plan.spots }, { headers });
-    }
-    if (plan.days?.length !== trip.days) return fail(502);
-    return Response.json(plan, { headers });
+    return withheld();
   } catch {
     return fail(502);
   }

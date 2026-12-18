@@ -7,7 +7,7 @@ import { AnimatedInr } from "@/components/AnimatedNumber";
 import type { MockPlan, TripInput } from "@/lib/mock-plan";
 import { plannerCopy, useLanguage } from "@/lib/language";
 import {
-  adjustPlanBudget, defaultTripOptions, buildGroupSplitMessage,
+  stayAvailable, adjustPlanBudget, defaultTripOptions, buildGroupSplitMessage,
   getPackingItems,
   readPackedSet,
   savePackedSet,
@@ -193,6 +193,7 @@ export function BudgetAdjusterAndSplit({
           <p className="field-label">{labels.stays} · {labels.group}</p>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(STAY_LABELS) as StayTier[]).map((tier) => {
+              if (!stayAvailable(plan, tier)) return null;
               const active = stay === tier;
               if (within && !active && adjustPlanBudget(plan, transport, tier).total > input.budget) return null;
               return (

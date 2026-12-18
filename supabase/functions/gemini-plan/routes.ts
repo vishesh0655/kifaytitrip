@@ -1,3 +1,4 @@
+import { acceptableRoute } from "./review.ts";
 import rail from "./rail.json" with { type: "json" };
 
 // Only the endpoints printed in Trains at a Glance are evidence of a through train.
@@ -32,8 +33,8 @@ export function routeDetails(train: string, routes: Record<string, string>, opti
   for (const key of ["bus", "flight", "car", "bike"]) {
     if (restrictRoad && key !== "flight") continue;
     const detail = routes[key]?.trim();
-    if (options[key] > 0 && detail && !/^(none|n\/a|unknown|unavailable|null|no)$/i.test(detail)) result[key] = detail;
+    if (options[key] > 0 && acceptableRoute(detail)) result[key] = detail;
   }
-  if (!result.train && !result.bus && !result.flight) result.route = routes.route;
+  if (!result.train && !result.bus && !result.flight && acceptableRoute(routes.route)) result.route = routes.route;
   return result;
 }

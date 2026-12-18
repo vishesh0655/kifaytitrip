@@ -1,7 +1,7 @@
 import { it, expect } from "vitest";
 import { initialPricing, vehicleCost, priceTrip, type Rates } from "../../supabase/functions/_shared/trip-pricing";
 import { buildMockPlan, type TripInput } from "./mock-plan";
-import { adjustPlanBudget, STAY_LABELS, TRANSPORT_LABELS, type StayTier, type TransportMode } from "./trip-tools";
+import { defaultTripOptions, stayAvailable, adjustPlanBudget, STAY_LABELS, TRANSPORT_LABELS, type StayTier, type TransportMode } from "./trip-tools";
 import { spendingRows, withRates } from "./spending";
 
 const rates: Rates = {
@@ -51,4 +51,11 @@ it("counts a custom group fare once and permits a prepaid trip", () => {
     expect(adjusted.expenses.find(e => e.key === "transport")?.amount).toBe(customFare);
     expect(spendingRows(p, input, "custom", "hotel", {}, {}, customFare)[0]?.amount).toBe(customFare);
   }
+});
+
+it("does not interpret missing accommodation quotes as a free stay", () => {
+  const plan = withRates({ ...buildMockPlan(input), pricing: p }, input, { hostel: 0, homestay: 0, tent: 0 });
+  expect(defaultTripOptions(plan, "Very Tight Budget").stay).toBe("hotel");
+  expect(stayAvailable(plan, "tent")).toBe(false);
+  expect(stayAvailable(plan, "friends")).toBe(true);
 });

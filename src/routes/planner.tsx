@@ -20,7 +20,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { Button } from "@/components/ui/button";
 import { TRAVEL_STYLES, whatsappSummary, type MockPlan, type Scope, type TravelStyle, type TripInput } from "@/lib/mock-plan";
 import { plannerSearch } from "@/lib/planner-search";
-import { generateGeminiPlan, UnknownPlace } from "@/lib/gemini";
+import { generateGeminiPlan, PlanWithheld, UnknownPlace } from "@/lib/gemini";
 import { plannerCopy, useLanguage } from "@/lib/language";
 
 export const Route = createFileRoute("/planner")({
@@ -53,6 +53,13 @@ function FareInput({ value, change }: { value: string; change: (value: string) =
       }} />
     <span className="text-xs text-muted-foreground">{labels.fareHint}</span>
   </label>;
+}
+
+function reviewMessage(error: PlanWithheld, labels: (typeof plannerCopy)[keyof typeof plannerCopy]) {
+  if (error.reason === "prices") return labels.priceIssue;
+  if (error.reason === "schedule") return labels.timeIssue;
+  if (error.reason === "transport" || error.reason === "preferences") return labels.modeIssue;
+  return labels.withheld;
 }
 
 function Planner() {
@@ -118,7 +125,7 @@ function Planner() {
         setSuggestions(error.suggestions);
         setErrors(Object.fromEntries(error.fields.map(field => [field, plannerCopy[language].invalidPlace])));
       } else {
-        setErrors({ route: plannerCopy[language].lookupFailed });
+        setErrors({ route: error instanceof PlanWithheld ? reviewMessage(error, labels) : labels.lookupFailed });
       }
     } finally {
       setGenerating(false);
@@ -284,8 +291,8 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
   const [passportCountry, setPassportCountry] = useState("");
   const [month, setMonth] = useState("");
   const [updating, setUpdating] = useState(false);
-  const [applied, setApplied] = useState("");
-  const [failed, setFailed] = useState(false);
+  const [pendingGrant, setPendingGrant] = useState<Grant | null>(null);
+  const [failure, setFailure] = useState("");
   const defaults = defaultTripOptions(original, input.style);
   const transport = chosenTransport && plan.routes?.[chosenTransport] ? chosenTransport : defaults.transport;
   const stay = chosenStay ?? defaults.stay;
@@ -295,30 +302,40 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
   const expenses = rows.length ? [...rows, { key: "buffer", label: labels.spending.buffer, amount: adjusted.buffer }] : adjusted.expenses;
   const preferences = { transport, ...(transport === "custom" ? { customFare: Number(fare) } : {}), ...(month ? { month } : {}), passportCountry: passportCountry.trim(), ...(input.days > 1 ? { stay } : {}), notes: notes.trim() };
   const selection = JSON.stringify(preferences);
+  const [applied, setApplied] = useState(selection);
+  const stale = applied !== selection || !!pendingGrant;
   async function updateItinerary() {
     setUpdating(true);
-    setFailed(false);
+    setFailure("");
     try {
-      const next = await generateGeminiPlan(input, language, grant ?? undefined, preferences);
+      const next = await generateGeminiPlan(input, language, pendingGrant ?? grant ?? undefined, preferences);
+      if (pendingGrant) {
+        setGrant(pendingGrant);
+        setPendingGrant(null);
+      }
       setPlan(next);
       setTransport(transport);
       setStay(stay);
       setApplied(selection);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailure(error instanceof PlanWithheld ? reviewMessage(error, labels) : labels.refreshError);
     } finally {
       setUpdating(false);
     }
   }
   async function unlock(proof: Grant) {
     if (!grant) {
-      const next = await generateGeminiPlan(input, language, proof, preferences);
-      // Unlocking adds itinerary details without replacing the quote the visitor reviewed.
-      setPlan(original.pricing && original.routes ? { ...next, pricing: original.pricing, routes: original.routes } : next);
+      try {
+        const next = await generateGeminiPlan(input, language, proof, preferences);
+        setPlan(next);
+      } catch {
+        setPendingGrant(proof);
+        return;
+      }
       setTransport(transport);
       setStay(stay);
       setApplied(selection);
-      setFailed(false);
+      setFailure("");
     }
     setGrant(proof);
   }
@@ -333,7 +350,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
     >
       <div className="ticket p-5 md:p-7">
         <p role="status" className="text-sm text-primary">{plan.summary ? plannerCopy[language].generated : plannerCopy[language].previewOnly}</p>
-        {plan.summary && <p className="mt-3 text-sm leading-relaxed">{plan.summary}</p>}
+        {!stale && plan.summary && <p className="mt-3 text-sm leading-relaxed">{plan.summary}</p>}
         <h1 className="mt-2 font-display text-3xl md:text-4xl leading-tight">{plan.route.join(" → ")}</h1>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
           {[`${input.days} Days`, `${input.travellers} Travellers`, input.style].map((b) => (
@@ -353,7 +370,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
       </div>
 
       <fieldset disabled={updating} aria-busy={updating} className="min-w-0">
-      <Unlockable grant={grant} unlock={unlock} input={input}
+      <Unlockable stale={stale} grant={grant} unlock={unlock} input={input}
         plan={{ ...plan, ...adjusted, expenses, perDay, dayList: plan.dayList.map(d => ({ ...d, spend: perDay })) }} onEdit={onEdit}>
         <div className="ticket liquid-glass p-5">
           <FareInput value={fare} change={v => { setFare(v); setTransport(v ? "custom" : undefined); }} />
@@ -386,13 +403,14 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
             placeholder={labels.preferencesExample} aria-describedby="update-hint" />
           <p id="update-hint" className="text-sm text-muted-foreground">{labels.refreshHint}</p>
           <Button type="button" className="btn-shine min-h-11" onClick={updateItinerary}
-            disabled={updating || applied === selection}>
-            <Sparkles />{updating ? labels.refreshingTrip : applied === selection ? labels.refreshedTrip : labels.refreshTrip}
+            disabled={updating || !stale}>
+            <Sparkles />{updating ? labels.refreshingTrip : labels.refreshTrip}
           </Button>
-          {failed && <p role="alert" className="text-sm text-destructive">{labels.refreshError}</p>}
+          {stale && failure && <p role="alert" className="text-sm text-rose-200">{failure}</p>}
+          {stale && <p role="status" className="text-sm text-amber-200">{pendingGrant ? labels.verifiedRetry : labels.changed}</p>}
         </div>
-        {plan.checks && <TravelChecks checks={plan.checks} context={[...plan.route, ...plan.dayList.map(day => day.title)].join(" ")} />}
-        {grant && <RouteModeStrip input={input} />}
+        {!stale && plan.checks && <TravelChecks checks={plan.checks} context={[...plan.route, ...plan.dayList.map(day => day.title)].join(" ")} />}
+        {!stale && grant && <RouteModeStrip input={input} />}
       </Unlockable>
       </fieldset>
     </motion.div>
@@ -400,7 +418,6 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
 }
 
 type Day = MockPlan["dayList"][number];
-const FOOD = ["Famous local thali joint near the main market", "Street-food lane for chaat & sweets", "Family-run dhaba loved by locals", "Rooftop café for sunset snacks"];
 const mapLink = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 
 function DayCard({ d, where }: { d: Day; where: string }) {
@@ -439,7 +456,7 @@ function printPdf(input: TripInput, plan: MockPlan) {
 <h2>Travel costs</h2><table>${plan.expenses.map((e) => `<tr><td>${esc(e.label)}</td><td>${inr(e.amount)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td><b>${inr(plan.total)}</b></td></tr></table>
 <p>${esc(plan.checks ? [plan.checks.access, plan.checks.permits, plan.checks.seasonal].join(" ") : "")}</p>
 <h2>Itinerary</h2>${plan.dayList.map((d) => `<div class="day"><b>Day ${d.day}: ${esc(d.title)}</b><br>Morning: ${esc(d.morning)}<br>Afternoon: ${esc(d.afternoon)}<br>Evening: ${esc(d.evening)}<br>~${inr(d.spend)}/day · <a href="${mapLink(where)}">Map</a></div>`).join("")}
-<h2>Local food spots</h2><ul>${(plan.food ?? FOOD).map((f) => `<li>${esc(f)} – <a href="${mapLink(`${f} ${where}`)}">Map</a></li>`).join("")}</ul>
+<h2>Local food spots</h2><ul>${(plan.food ?? []).map((f) => `<li>${esc(f)} – <a href="${mapLink(`${f} ${where}`)}">Map</a></li>`).join("")}</ul>
 <script>window.onload=()=>window.print()</script></body></html>`;
   const w = window.open("", "_blank");
   if (!w) return;
@@ -447,7 +464,8 @@ function printPdf(input: TripInput, plan: MockPlan) {
   w.document.close();
 }
 
-function Unlockable({ input, plan, onEdit, children, grant, unlock }: {
+function Unlockable({ input, plan, onEdit, children, grant, unlock, stale }: {
+  stale: boolean;
   grant: Grant | null;
   unlock: (grant: Grant) => Promise<void>;
   input: TripInput;
@@ -489,10 +507,11 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock }: {
     if (!checkout || proof.tier !== checkout.plan) throw new Error("Unexpected tier");
     await unlock(proof);
     setCheckout(null);
-    toast.success("Plan unlocked successfully!");
+
   }
 
 
+  if (stale) return <div className="unlock-zone grid gap-8">{children}<Button variant="outline" onClick={onEdit}>{labels.edit}</Button></div>;
   return (
     <div className="unlock-zone grid gap-8">
       {children}
@@ -527,7 +546,7 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock }: {
           <div>
             <h2 className="section-title">Local food spots</h2>
             <ul className="grid gap-3 sm:grid-cols-2">
-              {(plan.food ?? FOOD).map((f) => (
+              {(plan.food ?? []).map((f) => (
                 <li key={f} className="ticket p-4 text-sm flex justify-between gap-3">
                   <span>🍛 {f}</span>
                   <a className="unlock-link shrink-0 underline" href={mapLink(`${f} ${where}`)} target="_blank" rel="noopener noreferrer">Map</a>

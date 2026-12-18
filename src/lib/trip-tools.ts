@@ -59,6 +59,11 @@ export function adjustPlanBudget(
   return { expenses, total, base, buffer: buffer?.amount ?? 0 };
 }
 
+export function stayAvailable(plan: MockPlan, tier: StayTier) {
+  // Only explicit hosted lodging may be treated as free. No overnight cost on day trips.
+  return tier === "friends" || !plan.pricing || plan.pricing[tier] > 0;
+}
+
 export function defaultTripOptions(plan: MockPlan, style: TripInput["style"]) {
   const modes = (["train", "bus", "flight", "route"] as const).filter(mode =>
     plan.routes ? Boolean(plan.routes[mode]) : mode !== "route");
@@ -68,9 +73,9 @@ export function defaultTripOptions(plan: MockPlan, style: TripInput["style"]) {
   // Never assume visitors have a vehicle, camping gear or a host.
   const transport = modes.reduce((best, mode) =>
     adjustPlanBudget(plan, mode, "hotel").total < adjustPlanBudget(plan, best, "hotel").total ? mode : best, first);
-  const stays = ["hotel", "hostel", "homestay", "resort"] as const;
-  const stay = stays.reduce((best, tier) =>
-    adjustPlanBudget(plan, transport, tier).total < adjustPlanBudget(plan, transport, best).total ? tier : best);
+  const stays = (["hotel", "hostel", "homestay", "resort"] as const).filter(tier => stayAvailable(plan, tier));
+  const stay = stays.reduce<StayTier>((best, tier) =>
+    adjustPlanBudget(plan, transport, tier).total < adjustPlanBudget(plan, transport, best).total ? tier : best, "hotel");
   return { transport, stay };
 }
 
