@@ -7,7 +7,7 @@ import { CONTINGENCY_RATE, type TripInput, type TravelChecks } from "./mock-plan
 
 const endpoint = "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/gemini-plan";
 export class UnknownPlace extends Error {
-  constructor(readonly fields: ("origin" | "destination" | "stopover")[]) {
+  constructor(readonly fields: ("origin" | "destination" | "stopover")[], readonly suggestions: Record<string, string[]> = {}) {
     super("Unrecognized place");
   }
 }
@@ -31,7 +31,7 @@ const responseSchema = z.object({
 });
 
 export async function generateGeminiPlan(input: TripInput, language: Language, grant?: Grant,
-  preferences?: { transport: TransportMode; stay?: StayTier; passportCountry?: string; month?: string; notes: string }) {
+  preferences?: { transport?: TransportMode; customFare?: number; stay?: StayTier; passportCountry?: string; month?: string; notes: string }) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -40,7 +40,8 @@ export async function generateGeminiPlan(input: TripInput, language: Language, g
   });
   if (response.status === 422) {
     const fields = z.array(z.enum(["origin", "destination", "stopover"])).nonempty();
-    throw new UnknownPlace(fields.parse((await response.json()).invalid));
+    const payload = await response.json();
+    throw new UnknownPlace(fields.parse(payload.invalid), z.record(z.array(text)).parse(payload.suggestions ?? {}));
   }
   if (!response.ok) throw new Error("Gemini unavailable");
   const payload = await response.json();

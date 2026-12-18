@@ -7,7 +7,7 @@ import { AnimatedInr } from "@/components/AnimatedNumber";
 import type { MockPlan, TripInput } from "@/lib/mock-plan";
 import { plannerCopy, useLanguage } from "@/lib/language";
 import {
-  buildGroupSplitMessage,
+  adjustPlanBudget, defaultTripOptions, buildGroupSplitMessage,
   getPackingItems,
   readPackedSet,
   savePackedSet,
@@ -74,10 +74,16 @@ export function BudgetAdjusterAndSplit({
   onTransportChange: (t: TransportMode) => void;
   onStayChange: (s: StayTier) => void;
 }) {
+  const [within, setWithin] = useState(input.style === "Very Tight Budget");
+  const cheapest = defaultTripOptions(plan, "Budget");
+  const bestMode = transport === "custom" || transport === "bike" || transport === "car" ? transport : cheapest.transport;
+  const bestStay = stay === "friends" || stay === "tent" ? stay : cheapest.stay;
+  const saving = total - adjustPlanBudget(plan, bestMode, bestStay).total;
   const [copiedSplit, setCopiedSplit] = useState(false);
   const { t, language } = useLanguage();
   const labels = plannerCopy[language];
   const price = (key: TransportMode | StayTier) => {
+    if (key === "custom") return "₹" + plan.customFare?.toLocaleString("en-IN");
     const amount = key === "route" || key === "train" || key === "hotel"
       ? plan.expenses.find(e => e.key === (key !== "hotel" ? "transport" : "stays"))?.amount
       : plan.options?.[key];
@@ -86,6 +92,7 @@ export function BudgetAdjusterAndSplit({
   const perPerson = Math.round(total / Math.max(1, input.travellers));
 
   const transportIcons: Record<TransportMode, typeof Train> = {
+    custom: MapPin,
     train: Train,
     route: MapPin,
     bus: Bus,
@@ -127,6 +134,17 @@ export function BudgetAdjusterAndSplit({
         </div>
       </div>
 
+      <div className="grid gap-2 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={within} onChange={e => setWithin(e.target.checked)} />
+          {labels.filterBudget}
+        </label>
+        {within && total > input.budget && <p className="text-amber-200">{labels.aboveFilter}</p>}
+        {saving > 0 ? <button type="button" className="text-left text-primary underline"
+          onClick={() => { onTransportChange(bestMode); onStayChange(bestStay); }}>
+          {labels.saveBy} ₹{saving.toLocaleString("en-IN")} · {labels.choices[bestMode]}{input.days > 1 && " + " + labels.choices[bestStay]}
+        </button> : total > input.budget && <p>{labels.suggestCut}</p>}
+      </div>
       <div className="grid gap-5">
         <div>
           <p className="field-label">{labels.modes} · {labels.group}</p>
@@ -135,6 +153,7 @@ export function BudgetAdjusterAndSplit({
               if (!plan.routes?.[mode]) return null;
               const Icon = transportIcons[mode];
               const active = transport === mode;
+              if (within && !active && adjustPlanBudget(plan, mode, stay).total > input.budget) return null;
               return (
                 <button
                   key={mode}
@@ -175,6 +194,7 @@ export function BudgetAdjusterAndSplit({
           <div className="flex flex-wrap gap-2">
             {(Object.keys(STAY_LABELS) as StayTier[]).map((tier) => {
               const active = stay === tier;
+              if (within && !active && adjustPlanBudget(plan, transport, tier).total > input.budget) return null;
               return (
                 <button
                   key={tier}

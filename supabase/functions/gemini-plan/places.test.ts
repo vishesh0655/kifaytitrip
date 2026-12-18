@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, expect, it } from "vitest";
 import { matchFeature } from "./map";
-import { installDirectory, knownPlace, localMatch, locationParts } from "./places";
+import { installDirectory, suggestPlaces, knownPlace, localMatch, locationParts } from "./places";
 
 beforeAll(async () => {
   await installDirectory(new Uint8Array(readFileSync("data/villages.json.gz")).buffer);
@@ -59,4 +59,13 @@ it("checks exact map names and supplied parents, excluding unrelated businesses"
   expect(matchFeature(["gopeshwar", "kullu"], props)).toBeNull();
   expect(matchFeature(["gopeshwa"], props)).toBeNull();
   expect(matchFeature(["gopeshwar"], { ...props, osm_key: "shop" })).toBeNull();
+});
+
+it("accepts Rudrapur spelling variants and suggests completions for prefixes", () => {
+  expect(knownPlace("rudrapur,uttrakhand", "place")).toBe(true);
+  expect(knownPlace("Rudrapur, Udham Singh Nagar, Uttarakhand", "place")).toBe(true);
+  const choices = suggestPlaces("rudrap,uttar", "place");
+  expect(choices).toContain("Rudrapur, Uttarakhand, India");
+  for (const choice of choices) expect(knownPlace(choice, "place"), choice).toBe(true);
+  expect(suggestPlaces("d", "place")).toEqual([]);
 });

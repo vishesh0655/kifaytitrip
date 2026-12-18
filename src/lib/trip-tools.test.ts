@@ -50,6 +50,7 @@ describe("trip tools", () => {
     const plan = buildMockPlan(sampleInput);
     plan.options = { car: 100, bike: 50, tent: 25, friends: 0, bus: 500, flight: 9000, hostel: 2000, homestay: 800, resort: 10000 };
     expect(defaultTripOptions(plan, "Budget")).toEqual({ transport: "bus", stay: "homestay" });
+    expect(defaultTripOptions(plan, "Very Tight Budget")).toEqual({ transport: "bus", stay: "homestay" });
     expect(defaultTripOptions(plan, "Comfort")).toEqual({ transport: "train", stay: "hotel" });
     plan.options.flight = 400;
     plan.options.hostel = 700;

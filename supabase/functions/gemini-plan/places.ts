@@ -15,6 +15,9 @@ const aliases = new Map(Object.entries({
   uk: "united kingdom", uae: "united arab emirates", "दिल्ली": "delhi",
   "वाराणसी": "varanasi", "आगरा": "agra", "जयपुर": "jaipur", "मुंबई": "mumbai",
   "गोपेश्वर": "gopeshwar", "चमोली": "chamoli", "उत्तराखंड": "uttarakhand", "लद्दाख": "ladakh",
+  uttrakhand: "uttarakhand", uttarakhnd: "uttarakhand", uttarkhand: "uttarakhand",
+  "uttar khand": "uttarakhand", "udham singh nagar district": "udham singh nagar",
+  "रुद्रपुर": "rudrapur", "उत्तराखण्ड": "uttarakhand",
   "jammu & kashmir": "jammu and kashmir", "uttaranchal": "uttarakhand",
 }));
 
@@ -177,4 +180,43 @@ export function countryFor(location: string) {
   if (nations.has("india") && (parts[0] === "delhi" || parts[0] === "new delhi")) return "india";
   if (!nations.size && indianPlace(parts)) return "india";
   return "";
+}
+
+// Suggestions require a click. Never silently expand a partial or ambiguous place.
+export function suggestPlaces(value: string, scope: Scope) {
+  const parts = locationParts(value.trim().replace(/[,，،]$/, ""));
+  if (parts.length > 1 && "uttrakhand".startsWith(parts.at(-1)!) && parts.at(-1)!.length >= 4) parts[parts.length - 1] = "uttarakhand";
+  if (!parts.length || parts[0].length < 3) return [];
+  const [name, ...parents] = parts;
+  const matches = new Set<string>();
+  function add(candidate: string, levels: string[]) {
+    if (!candidate.startsWith(name) || !parents.every(p => levels.some(l => l.startsWith(p)))) return;
+    const label = [candidate, ...levels].filter((part, i, all) => part && part !== all[i - 1]).join(", ");
+    if (label.length <= 100) matches.add(label);
+  }
+  if (scope === "country") {
+    for (const nation of countries) add(nation, []);
+  } else {
+    for (const { nation, region, cities } of byRegion) {
+      add(region, [nation]);
+      if (scope === "place") {
+        for (const city of cities) add(city, [region, nation]);
+      }
+    }
+    if (scope === "place" && villages) {
+      for (const [state, district, tehsil, names] of villages) {
+        if (!names.includes("|" + name)) continue;
+        const levels = [tehsil, district, state, "india"];
+        if (!parents.every(p => levels.some(l => l.startsWith(p)))) continue;
+        for (const village of names.split("|")) {
+          if (village.startsWith(name)) add(village, levels);
+        }
+        if (matches.size > 100) break;
+      }
+    }
+  }
+  return [...matches].sort((a,b) => Number(b.startsWith(name + ",")) - Number(a.startsWith(name + ",")) ||
+    Number(b.endsWith(", india")) - Number(a.endsWith(", india")) || a.length - b.length)
+    .filter(label => locationParts(label).length > 0).slice(0, 5)
+    .map(label => label.replace(/\b[a-z]/g, c => c.toUpperCase()));
 }

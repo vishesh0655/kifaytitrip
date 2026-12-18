@@ -41,15 +41,38 @@ export const Route = createFileRoute("/planner")({
 const inr = (v: number) => "₹" + Math.round(v).toLocaleString("en-IN");
 const LABELS: Record<Scope, string> = { place: "Destination City/Place", state: "State", country: "Country" };
 
+function FareInput({ value, change }: { value: string; change: (value: string) => void }) {
+  const { language } = useLanguage();
+  const labels = plannerCopy[language];
+  return <label className="grid gap-2 text-sm">
+    {labels.ownFare}
+    <input className="field" inputMode="numeric" type="text" value={value} placeholder="₹"
+      onChange={e => {
+        const raw = e.target.value.replace(/[,₹\s]/g, "");
+        if (/^\d{0,9}$/.test(raw) && Number(raw) <= 100000000) change(raw);
+      }} />
+    <span className="text-xs text-muted-foreground">{labels.fareHint}</span>
+  </label>;
+}
+
 function Planner() {
   const { language, t } = useLanguage();
+  const labels = plannerCopy[language];
+  const [suggestions, setSuggestions] = useState<Record<string, string[]>>({});
+  const [fare, setFare] = useState("");
+  const [notes, setNotes] = useState("");
   const [generating, setGenerating] = useState(false);
   const search = Route.useSearch();
   const [form, setForm] = useState({ scope: "place" as Scope, destination: search.destination, origin: "", stopover: "", days: String(search.days), travellers: "2", budget: "40000", style: "Comfort" as TravelStyle });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [result, setResult] = useState<{ input: TripInput; plan: MockPlan } | null>(null);
   const [recentTrips, setRecentTrips] = useState<TripInput[]>([]);
-  const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: keyof typeof form, v: string) => {
+    setForm(f => ({ ...f, [k]: v }));
+    if (k === "scope") setSuggestions({});
+    else setSuggestions(prev => ({ ...prev, [k]: [] }));
+    setErrors(prev => ({ ...prev, [k]: "" }));
+  };
 
   useEffect(() => {
     setRecentTrips(readRecentTrips());
@@ -66,10 +89,12 @@ function Planner() {
       budget: String(trip.budget),
       style: trip.style,
     });
-    void generate(trip);
+    setFare("");
+    setNotes("");
+    void generate(trip, "", "");
   }
 
-  async function generate(input: TripInput) {
+  async function generate(input: TripInput, amount = fare, request = notes) {
     if (generating) return;
     const shortNames = (["origin", "destination", "stopover"] as const).filter(field =>
       !(field === "stopover" && !input.stopover) && (input[field].match(/\p{L}/gu)?.length ?? 0) < 2
@@ -79,14 +104,18 @@ function Planner() {
       return;
     }
     setErrors({});
+    setSuggestions({});
     setGenerating(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
     try {
-      const plan = await generateGeminiPlan(input, language);
+      const plan = await generateGeminiPlan(input, language, undefined, amount || request.trim() ? {
+        ...(amount ? { transport: "custom" as const, customFare: Number(amount) } : {}), notes: request.trim(),
+      } : undefined);
       setRecentTrips(saveRecentTrip(input));
       setResult({ input, plan });
     } catch (error) {
       if (error instanceof UnknownPlace) {
+        setSuggestions(error.suggestions);
         setErrors(Object.fromEntries(error.fields.map(field => [field, plannerCopy[language].invalidPlace])));
       } else {
         setErrors({ route: plannerCopy[language].lookupFailed });
@@ -104,14 +133,21 @@ function Planner() {
     if (!form.origin.trim()) err.origin = "Please enter where you start from.";
     if (!Number.isInteger(days) || days < 1 || days > 30) err.days = "Days must be 1–30.";
     if (!Number.isInteger(travellers) || travellers < 1 || travellers > 20) err.travellers = "Travellers must be 1–20.";
-    if (!Number.isFinite(budget) || budget < 1000) err.budget = "Budget must be at least ₹1,000.";
+    if (!Number.isFinite(budget) || budget < 1 || !Number.isInteger(budget)) err.budget = labels.budgetError;
     setErrors(err);
     if (Object.keys(err).length) return;
     const input: TripInput = { ...form, destination: form.destination.trim().slice(0, 100), origin: form.origin.trim().slice(0, 100), stopover: form.stopover.trim().slice(0, 100), days, travellers, budget };
     void generate(input);
   }
 
-  const Err = ({ k }: { k: string }) => errors[k] ? <p role="alert" className="mt-2 text-sm text-rose-200">{errors[k]}</p> : null;
+  const Err = ({ k }: { k: string }) => errors[k] ? <div role="alert" className="mt-2 text-sm text-rose-200">
+    {errors[k]}
+    {suggestions[k]?.length ? <div className="mt-2 flex flex-wrap gap-2 text-foreground">
+      <span className="w-full">{labels.pickPlace}</span>
+      {suggestions[k]?.map(place => <button key={place} type="button" className="rounded-xl border border-primary/50 px-3 py-2 text-left"
+        onClick={() => set(k as keyof typeof form, place)}>{place}</button>)}
+    </div> : null}
+  </div> : null;
 
   return (
     <main className="min-h-screen">
@@ -201,23 +237,29 @@ function Planner() {
                 </div>
                 <div>
                   <label htmlFor="budget" className="field-label">Total Budget (₹)</label>
-                  <input id="budget" className="field" type="number" min={1000} step={1000} value={form.budget} onChange={(e) => set("budget", e.target.value)} />
+                  <input id="budget" className="field" type="number" min={1} max={100000000} step={1} value={form.budget} onChange={(e) => set("budget", e.target.value)} />
                   <Err k="budget" />
                 </div>
               </div>
               <div>
                 <label htmlFor="style" className="field-label">Travel Style</label>
                 <select id="style" className="field" value={form.style} onChange={(e) => set("style", e.target.value)}>
-                  {TRAVEL_STYLES.map((s) => <option key={s}>{s}</option>)}
+                  {TRAVEL_STYLES.map((s) => <option key={s} value={s}>{s === "Very Tight Budget" ? labels.tight : s}</option>)}
                 </select>
               </div>
+              {form.style === "Very Tight Budget" && <p className="text-sm text-primary">{labels.tightHint}</p>}
+              <FareInput value={fare} change={setFare} />
+              <label className="grid gap-2 text-sm">{labels.otherPreferences}
+                <textarea className="field h-auto py-3" rows={2} maxLength={300} value={notes}
+                  onChange={e => setNotes(e.target.value)} placeholder={labels.preferencesExample} />
+              </label>
               <Magnetic className="w-full">
                 <Button type="submit" className="btn-shine h-auto min-h-12 w-full py-3 text-base">{t.generate}</Button>
               </Magnetic>
             </form>
           </motion.div>
         ) : (
-          <Result {...result} onEdit={() => setResult(null)} />
+          <Result {...result} fare={fare} setFare={setFare} notes={notes} setNotes={setNotes} onEdit={() => setResult(null)} />
         )}
       </section>
       <Disclaimer />
@@ -226,18 +268,21 @@ function Planner() {
   );
 }
 
-function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: MockPlan; onEdit: () => void }) {
+function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }: { fare: string; setFare: (s: string) => void; notes: string; setNotes: (s: string) => void; input: TripInput; plan: MockPlan; onEdit: () => void }) {
   const { language } = useLanguage();
-  const [chosenTransport, setTransport] = useState<TransportMode>();
+  const [chosenTransport, setTransport] = useState<TransportMode | undefined>(fare ? "custom" : undefined);
   const [chosenStay, setStay] = useState<StayTier>();
   const labels = plannerCopy[language];
   const [original, setPlan] = useState(preview);
   const [edits, setEdits] = useState<Partial<Pricing>>({});
   const plan = withRates(original, input, edits);
+  if (fare !== "") {
+    plan.customFare = Number(fare);
+    plan.routes = { ...plan.routes, custom: labels.choices.custom };
+  }
   const [grant, setGrant] = useState<Grant | null>(null);
   const [passportCountry, setPassportCountry] = useState("");
   const [month, setMonth] = useState("");
-  const [notes, setNotes] = useState("");
   const [updating, setUpdating] = useState(false);
   const [applied, setApplied] = useState("");
   const [failed, setFailed] = useState(false);
@@ -246,9 +291,9 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
   const stay = chosenStay ?? defaults.stay;
   const adjusted = adjustPlanBudget(plan, transport, stay);
   const perDay = Math.round(adjusted.total / input.days);
-  const rows = plan.pricing ? spendingRows(plan.pricing, input, transport, stay, labels.spending, labels.choices) : [];
+  const rows = plan.pricing ? spendingRows(plan.pricing, input, transport, stay, labels.spending, labels.choices, plan.customFare) : [];
   const expenses = rows.length ? [...rows, { key: "buffer", label: labels.spending.buffer, amount: adjusted.buffer }] : adjusted.expenses;
-  const preferences = { transport, ...(month ? { month } : {}), passportCountry: passportCountry.trim(), ...(input.days > 1 ? { stay } : {}), notes: notes.trim() };
+  const preferences = { transport, ...(transport === "custom" ? { customFare: Number(fare) } : {}), ...(month ? { month } : {}), passportCountry: passportCountry.trim(), ...(input.days > 1 ? { stay } : {}), notes: notes.trim() };
   const selection = JSON.stringify(preferences);
   async function updateItinerary() {
     setUpdating(true);
@@ -310,6 +355,9 @@ function Result({ input, plan: preview, onEdit }: { input: TripInput; plan: Mock
       <fieldset disabled={updating} aria-busy={updating} className="min-w-0">
       <Unlockable grant={grant} unlock={unlock} input={input}
         plan={{ ...plan, ...adjusted, expenses, perDay, dayList: plan.dayList.map(d => ({ ...d, spend: perDay })) }} onEdit={onEdit}>
+        <div className="ticket liquid-glass p-5">
+          <FareInput value={fare} change={v => { setFare(v); setTransport(v ? "custom" : undefined); }} />
+        </div>
         <BudgetAdjusterAndSplit
           input={input}
           plan={plan}

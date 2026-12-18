@@ -14,7 +14,7 @@ export function withRates(plan: MockPlan, input: TripInput, edits: Partial<Prici
 
 export function spendingRows(
   p: Pricing, input: TripInput, mode: TransportMode, stay: StayTier,
-  labels: Record<string, string>, choices: Record<string, string>,
+  labels: Record<string, string>, choices: Record<string, string>, customFare?: number,
 ) {
   const { days, travellers } = input;
   const { meals, costs, options } = priceTrip(p, days, travellers);
@@ -22,7 +22,8 @@ export function spendingRows(
   const add = (key: string, amount: number, detail = "") =>
     rows.push({ key, amount, detail, label: labels[key] ?? choices[key] ?? key });
   const money = (n: number) => "₹" + n.toLocaleString("en-IN");
-  if (mode === "car" || mode === "bike") {
+  if (mode === "custom") add("custom", customFare ?? Math.round(p.transport * travellers));
+  else if (mode === "car" || mode === "bike") {
     const v = vehicleCost(p, mode);
     const mileage = mode === "car" ? p.carMileage : p.bikeMileage;
     add("fuel", v.fuel, v.distance + " km × " + v.count + " ÷ " + mileage + " km/L × " + money(p.fuelPrice) + "/L");

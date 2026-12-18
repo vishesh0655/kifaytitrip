@@ -1,7 +1,7 @@
 import type { Pricing } from "../../supabase/functions/_shared/trip-pricing";
 // Instant, offline trip plan built from structured templates — never calls an API,
 // so the result view can always render.
-export const TRAVEL_STYLES = ["Budget", "Comfort", "Luxury", "Adventure", "Family", "Spiritual"] as const;
+export const TRAVEL_STYLES = ["Very Tight Budget", "Budget", "Comfort", "Luxury", "Adventure", "Family", "Spiritual"] as const;
 export type TravelStyle = (typeof TRAVEL_STYLES)[number];
 export type Scope = "place" | "state" | "country";
 
@@ -20,6 +20,7 @@ export const CONTINGENCY_RATE = 0.12;
 
 // Per person per day, INR: stays, local transport, food, activities.
 const RATES: Record<TravelStyle, [number, number, number, number]> = {
+  "Very Tight Budget": [350, 200, 300, 50],
   Budget: [600, 300, 400, 200],
   Comfort: [1500, 600, 800, 500],
   Luxury: [5000, 1800, 2000, 1500],
@@ -29,6 +30,7 @@ const RATES: Record<TravelStyle, [number, number, number, number]> = {
 };
 
 const TIPS: Record<TravelStyle, string> = {
+  "Very Tight Budget": "Choose nearby free attractions and shared transport.",
   Budget: "Best local transport: Shared Auto / State Bus",
   Comfort: "Best local transport: App cab / Metro",
   Luxury: "Best local transport: Private chauffeur car",
@@ -47,9 +49,10 @@ const SLOTS: [string, string, string][] = [
 
 export type TravelChecks = { locations: string; access: string; permits: string; seasonal: string };
 export type MockPlan = {
+  customFare?: number;
   pricing?: Pricing;
   checks?: TravelChecks;
-  routes?: Partial<Record<"train" | "bus" | "flight" | "car" | "bike" | "route", string>>;
+  routes?: Partial<Record<"train" | "bus" | "flight" | "car" | "bike" | "route" | "custom", string>>;
   options?: { bus: number; flight: number; car: number; bike: number; tent: number; friends: number; hostel: number; homestay: number; resort: number };
   summary?: string;
   food?: string[];

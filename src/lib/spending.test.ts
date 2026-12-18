@@ -43,3 +43,12 @@ it("reconciles every transport and stay with the shown lines and a single buffer
     }
   }
 });
+
+it("counts a custom group fare once and permits a prepaid trip", () => {
+  const plan = buildMockPlan(input);
+  for (const customFare of [0, 765]) {
+    const adjusted = adjustPlanBudget({ ...plan, customFare }, "custom", "hotel");
+    expect(adjusted.expenses.find(e => e.key === "transport")?.amount).toBe(customFare);
+    expect(spendingRows(p, input, "custom", "hotel", {}, {}, customFare)[0]?.amount).toBe(customFare);
+  }
+});

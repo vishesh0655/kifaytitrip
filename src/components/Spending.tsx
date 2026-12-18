@@ -39,7 +39,7 @@ export function Spending({ p, mode, stay, days, rows, base, buffer, onEdit, rese
       mode === "car" ? ["carMileage", t.carMileage] : ["bikeMileage", t.bikeMileage],
       [mode === "car" ? "carTolls" : "bikeTolls", t.tolls + " ₹"],
       [mode === "car" ? "carParking" : "bikeParking", t.parking + " ₹"], ["transfers", t.transfers + " ₹"]);
-  } else fields.push([mode === "train" || mode === "route" ? "transport" : mode, t.fare]);
+  } else if (mode !== "custom") fields.push([mode === "train" || mode === "route" ? "transport" : mode, t.fare]);
   if (days > 1 && stay !== "friends") fields.push([stay, stay === "hostel" || stay === "tent" ? t.bed : t.room]);
   for (const key of ["breakfast", "lunch", "dinner", "snacks", "activities", "permits"] as const) fields.push([key, t[key] + " ₹"]);
   return (

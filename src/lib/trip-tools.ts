@@ -1,9 +1,10 @@
 import { CONTINGENCY_RATE, type MockPlan, type TripInput } from "./mock-plan";
 
-export type TransportMode = "train" | "bus" | "flight" | "car" | "bike" | "route";
+export type TransportMode = "train" | "bus" | "flight" | "car" | "bike" | "route" | "custom";
 export type StayTier = "hostel" | "homestay" | "hotel" | "resort" | "tent" | "friends";
 
 export const TRANSPORT_LABELS: Record<TransportMode, string> = {
+  custom: "My transport",
   train: "Train",
   route: "Connecting transport",
   bus: "Bus",
@@ -21,7 +22,7 @@ export const STAY_LABELS: Record<StayTier, string> = {
   friends: "Friend’s home",
 };
 
-const TRANSPORT_MULTIPLIER: Record<Exclude<TransportMode, "car" | "bike" | "route">, number> = {
+const TRANSPORT_MULTIPLIER: Record<Exclude<TransportMode, "car" | "bike" | "route" | "custom">, number> = {
   train: 1,
   bus: 1.25,
   flight: 2.35,
@@ -41,6 +42,7 @@ export function adjustPlanBudget(
 ) {
   const expenses = plan.expenses.map((item) => {
     if (item.key === "transport") {
+      if (transport === "custom") return { ...item, label: TRANSPORT_LABELS.custom, amount: plan.customFare ?? item.amount };
       const quote = transport === "train" || transport === "route" ? item.amount : plan.options?.[transport];
       return { ...item, label: TRANSPORT_LABELS[transport], amount: quote ?? (transport === "car" || transport === "bike" || transport === "route" ? item.amount : Math.round(item.amount * TRANSPORT_MULTIPLIER[transport])) };
     }
@@ -61,7 +63,7 @@ export function defaultTripOptions(plan: MockPlan, style: TripInput["style"]) {
   const modes = (["train", "bus", "flight", "route"] as const).filter(mode =>
     plan.routes ? Boolean(plan.routes[mode]) : mode !== "route");
   const first = modes[0] ?? "route";
-  if (style !== "Budget") return { transport: first, stay: "hotel" as const };
+  if (style !== "Budget" && style !== "Very Tight Budget") return { transport: first, stay: "hotel" as const };
 
   // Never assume visitors have a vehicle, camping gear or a host.
   const transport = modes.reduce((best, mode) =>
