@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Pricing } from "../../supabase/functions/_shared/trip-pricing";
 import { plannerCopy, useLanguage } from "@/lib/language";
-import type { spendingRows } from "@/lib/spending";
+import { paidStays, type spendingRows } from "@/lib/spending";
 import type { StayTier, TransportMode } from "@/lib/trip-tools";
 
 const money = (amount: number) => "₹" + amount.toLocaleString("en-IN");
@@ -10,7 +10,7 @@ function Amount({ value, label, name, change }: {
 }) {
   const [draft, setDraft] = useState<string>();
   const count = name === "cars" || name === "bikes";
-  const min = count || name.endsWith("Mileage") || name === "fuelPrice" ? 1 : 0;
+  const min = count || paidStays.some(key => key === name) || name.endsWith("Mileage") || name === "fuelPrice" ? 1 : 0;
   const max = count ? 20 : name.endsWith("Mileage") ? 200 : 1000000;
   return (
     <label className="grid content-end gap-1 text-xs text-muted-foreground">{label}

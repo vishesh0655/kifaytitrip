@@ -2,9 +2,14 @@ import { priceTrip, vehicleCost, type Pricing } from "../../supabase/functions/_
 import type { MockPlan, TripInput } from "./mock-plan";
 import type { StayTier, TransportMode } from "./trip-tools";
 
+export const paidStays = ["hostel", "homestay", "hotel", "resort", "tent"] as const;
+
 export function withRates(plan: MockPlan, input: TripInput, edits: Partial<Pricing>): MockPlan {
   if (!plan.pricing) return plan;
   const pricing = { ...plan.pricing, ...edits };
+  for (const key of paidStays) {
+    if (!Number.isFinite(pricing[key]) || pricing[key] < 1) pricing[key] = plan.pricing[key];
+  }
   const { costs, options } = priceTrip(pricing, input.days, input.travellers);
   const amounts: Record<string, number> = costs;
   return { ...plan, pricing, options, expenses: plan.expenses.map(item => ({

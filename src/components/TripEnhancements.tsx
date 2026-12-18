@@ -1,3 +1,4 @@
+import { paidStays } from "@/lib/spending";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { Bike, Car, Bus, Check, CheckSquare, Copy, ExternalLink, MapPin, Plane, Square, Train, Users } from "lucide-react";
@@ -196,10 +197,10 @@ export function BudgetAdjusterAndSplit({
           )}
         </div>
         {input.days === 1 ? <p className="text-sm">{labels.overnight}</p> : <div>
-          <p className="field-label">{labels.stays} · {labels.group}</p>
+          <p className="field-label">{labels.stays} · {labels.group} · {input.days - 1} {labels.spending.nights}</p>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(STAY_LABELS) as StayTier[]).map((tier) => {
-              if (!stayAvailable(plan, tier)) return null;
+              if (tier === "friends" || !stayAvailable(plan, tier)) return null;
               const active = stay === tier;
               if (within && !active && adjustPlanBudget(plan, transport, tier).total > input.budget) return null;
               return (
@@ -224,6 +225,17 @@ export function BudgetAdjusterAndSplit({
               );
             })}
           </div>
+          <label className="mt-3 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={stay === "friends"}
+              onChange={event => onStayChange(event.target.checked ? "friends" : defaultTripOptions(plan, input.style).stay)} />
+            {labels.lodging.hosted}
+          </label>
+          {within && paidStays.some(tier => tier !== stay && stayAvailable(plan, tier) &&
+            adjustPlanBudget(plan, transport, tier).total > input.budget) && (
+            <button type="button" className="mt-2 text-left text-sm text-primary underline" onClick={() => setWithin(false)}>
+              {labels.lodging.more}
+            </button>
+          )}
         </div>}
       </div>
 

@@ -10,10 +10,11 @@ import { toast } from "sonner";
 import { UnlockCheckout } from "@/components/UnlockCheckout";
 import { AnimatedInr } from "@/components/AnimatedNumber";
 import { Magnetic } from "@/components/Magnetic";
+import { StaySuggestions } from "@/components/StaySuggestions";
 import { RouteTimeline } from "@/components/RouteTimeline";
 import { BudgetAdjusterAndSplit, PackingChecklist, RouteModeStrip } from "@/components/TripEnhancements";
 import { PDF_UPGRADE_PRICE, type Grant, UNLOCK_PRICES, type UnlockPlan } from "@/lib/trip-unlock";
-import { adjustPlanBudget, defaultTripOptions, readRecentTrips, saveRecentTrip, type StayTier, type TransportMode } from "@/lib/trip-tools";
+import { adjustPlanBudget, defaultTripOptions, stayAvailable, readRecentTrips, saveRecentTrip, type StayTier, type TransportMode } from "@/lib/trip-tools";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Disclaimer } from "@/components/Disclaimer";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -308,7 +309,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, 
   const [failure, setFailure] = useState("");
   const defaults = defaultTripOptions(original, input.style);
   const transport = chosenTransport && plan.routes?.[chosenTransport] ? chosenTransport : defaults.transport;
-  const stay = chosenStay ?? defaults.stay;
+  const stay = chosenStay && stayAvailable(plan, chosenStay) ? chosenStay : defaults.stay;
   const adjusted = adjustPlanBudget(plan, transport, stay);
   const perDay = Math.round(adjusted.total / input.days);
   const choices = plan.routes?.train?.includes("🚌") ? { ...labels.choices, train: labels.mixedMode } : labels.choices;
@@ -540,6 +541,7 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock, stale }: {
         </h2>
         <RouteTimeline>{plan.dayList.map((d) => <DayCard key={d.day} d={d} where={where} />)}</RouteTimeline>
       </div>
+      <StaySuggestions input={input} />
       {!unlocked && (
         <div className="unlock-bar p-5 md:p-6">
           <h2 className="font-display text-2xl md:text-3xl">{labels.unlock}</h2>

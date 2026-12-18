@@ -54,8 +54,18 @@ it("counts a custom group fare once and permits a prepaid trip", () => {
 });
 
 it("does not interpret missing accommodation quotes as a free stay", () => {
-  const plan = withRates({ ...buildMockPlan(input), pricing: p }, input, { hostel: 0, homestay: 0, tent: 0 });
+  const plan = withRates({ ...buildMockPlan(input), pricing: { ...p, hostel: 0, homestay: 0, tent: 0 } }, input, {});
   expect(defaultTripOptions(plan, "Very Tight Budget").stay).toBe("hotel");
   expect(stayAvailable(plan, "tent")).toBe(false);
   expect(stayAvailable(plan, "friends")).toBe(true);
+});
+
+it("keeps paid nights in very tight budgets even without a hotel quote", () => {
+  const trip: TripInput = { ...input, origin: "Chandigarh", stopover: "Shimla", destination: "Narkanda, Himachal Pradesh",
+    days: 3, travellers: 2, style: "Very Tight Budget", budget: 5000 };
+  const plan = withRates({ ...buildMockPlan(trip), pricing: { ...p, hotel: 0 } }, trip, { hostel: 0, homestay: 0.01 });
+  expect(defaultTripOptions(plan, trip.style).stay).toBe("hostel");
+  expect(plan.options?.hostel).toBe(1800);
+  expect(plan.options?.homestay).toBe(2600);
+  expect(plan.options?.friends).toBe(0);
 });
