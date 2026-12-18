@@ -121,7 +121,7 @@ export function BudgetAdjusterAndSplit({
     <div className="ticket liquid-glass p-5 md:p-6 grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="font-display text-xl">{labels.compare}</p>
+          <p className="hidden-phone font-display text-xl">{labels.compare}</p>
           <p className="mt-1 text-sm text-muted-foreground">
             {labels.estimateNote}
           </p>

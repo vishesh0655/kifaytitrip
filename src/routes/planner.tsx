@@ -1,3 +1,4 @@
+import { PhoneSection } from "@/components/PhoneSection";
 import { Spending } from "@/components/Spending";
 import { withRates, spendingRows } from "@/lib/spending";
 import type { Pricing } from "../../supabase/functions/_shared/trip-pricing";
@@ -40,7 +41,6 @@ export const Route = createFileRoute("/planner")({
 });
 
 const inr = (v: number) => "₹" + Math.round(v).toLocaleString("en-IN");
-const LABELS: Record<Scope, string> = { place: "Destination City/Place", state: "State", country: "Country" };
 
 function FareInput({ value, change }: { value: string; change: (value: string) => void }) {
   const { language } = useLanguage();
@@ -76,6 +76,11 @@ function Planner() {
   const search = Route.useSearch();
   const [form, setForm] = useState({ scope: "place" as Scope, destination: search.destination, origin: "", stopover: "", days: String(search.days), travellers: "2", budget: "40000", style: "Comfort" as TravelStyle });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (Object.keys(errors).length && Object.values(errors).every(Boolean)) {
+      document.querySelector(".trip-form [role=alert]")?.scrollIntoView({ block: "center" });
+    }
+  }, [errors]);
   const [result, setResult] = useState<{ input: TripInput; plan: MockPlan } | null>(null);
   const [recentTrips, setRecentTrips] = useState<TripInput[]>([]);
   const set = (k: keyof typeof form, v: string) => {
@@ -142,8 +147,8 @@ function Planner() {
     e.preventDefault();
     const err: Partial<Record<"destination" | "origin" | "days" | "travellers" | "budget", string>> = {};
     const days = Number(form.days), travellers = Number(form.travellers), budget = Number(form.budget);
-    if (!form.destination.trim()) err.destination = `Please enter a ${LABELS[form.scope].toLowerCase()}.`;
-    if (!form.origin.trim()) err.origin = "Please enter where you start from.";
+    if (!form.destination.trim()) err.destination = labels.form.needDestination;
+    if (!form.origin.trim()) err.origin = labels.form.needOrigin;
     if (!Number.isInteger(days) || days < 1 || days > 30) err.days = "Days must be 1–30.";
     if (!Number.isInteger(travellers) || travellers < 1 || travellers > 20) err.travellers = "Travellers must be 1–20.";
     if (!Number.isFinite(budget) || budget < 1 || !Number.isInteger(budget)) err.budget = labels.budgetError;
@@ -163,7 +168,7 @@ function Planner() {
   </div> : null;
 
   return (
-    <main className="min-h-screen">
+    <main className="planner-page min-h-screen">
       <SiteHeader />
       <section className="mx-auto max-w-3xl px-5 pt-10 pb-14">
         {generating ? (
@@ -177,13 +182,14 @@ function Planner() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
           >
-            <span className="chip">{t.tripPlanner}</span>
+            <span className="chip hidden-phone">{t.tripPlanner}</span>
             <h1 className="mt-6 font-display text-5xl md:text-6xl leading-[0.95]">{plannerCopy[language].heading}</h1>
-            <p className="mt-4 text-muted-foreground text-lg">{plannerCopy[language].intro}</p>
+            <p className="hidden-phone mt-4 text-muted-foreground text-lg">{plannerCopy[language].intro}</p>
             {recentTrips.length > 0 && (
+              <PhoneSection title={labels.form.recent}>
               <div className="mt-6 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
-                  <History className="size-3.5 text-primary" /> Recent:
+                <span className="hidden-phone inline-flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
+                  <History className="size-3.5 text-primary" /> {labels.form.recent}
                 </span>
                 {recentTrips.map((trip, i) => (
                   <button
@@ -196,8 +202,9 @@ function Planner() {
                   </button>
                 ))}
               </div>
+              </PhoneSection>
             )}
-            <form noValidate onSubmit={submit} className="ticket mt-8 p-5 md:p-8 grid gap-5">
+            <form noValidate onSubmit={submit} className="trip-form ticket mt-8 p-5 md:p-8 grid gap-5">
               <Err k="route" />
               <div role="radiogroup" aria-label="Destination type" className="flex gap-2">
                 {(["place", "state", "country"] as Scope[]).map((s) => {
@@ -212,50 +219,43 @@ function Planner() {
                           className="absolute inset-0 -z-10 rounded-full bg-primary"
                         />
                       )}
-                      {s}
+                      {labels.form[s]}
                     </button>
                   );
                 })}
               </div>
               <div>
-                <label htmlFor="destination" className="field-label">{LABELS[form.scope]}</label>
+                <label htmlFor="destination" className="field-label">{form.scope === "place" ? labels.form.destination : labels.form[form.scope]}</label>
                 <input id="destination" className="field" maxLength={100} value={form.destination} onChange={(e) => set("destination", e.target.value)} placeholder={form.scope === "place" ? "Manali" : form.scope === "state" ? "Rajasthan" : "Vietnam"} />
                 <Err k="destination" />
-                <p className="mt-2 text-sm text-muted-foreground">
+                <p className="village-tip mt-2 text-sm text-muted-foreground">
                   {plannerCopy[language].villageTip}
                 </p>
               </div>
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="origin" className="field-label">Starting From</label>
+              <div>
+                  <label htmlFor="origin" className="field-label">{labels.form.from}</label>
                   <input id="origin" className="field" maxLength={100} value={form.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Delhi" />
                   <Err k="origin" />
-                </div>
-                <div>
-                  <label htmlFor="stopover" className="field-label">Stopover On The Way (Optional)</label>
-                  <input id="stopover" className="field" maxLength={100} value={form.stopover} onChange={(e) => set("stopover", e.target.value)} placeholder="Chandigarh" />
-                  <Err k="stopover" />
-                </div>
               </div>
-              <div className="grid gap-5 sm:grid-cols-3">
+              <div className="trip-numbers grid gap-5 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="days" className="field-label">Days</label>
-                  <input id="days" className="field" type="number" min={1} max={30} value={form.days} onChange={(e) => set("days", e.target.value)} />
+                  <label htmlFor="days" className="field-label">{labels.form.days}</label>
+                  <input id="days" className="field" inputMode="numeric" type="number" min={1} max={30} value={form.days} onChange={(e) => set("days", e.target.value)} />
                   <Err k="days" />
                 </div>
                 <div>
-                  <label htmlFor="travellers" className="field-label">Travellers</label>
-                  <input id="travellers" className="field" type="number" min={1} max={20} value={form.travellers} onChange={(e) => set("travellers", e.target.value)} />
+                  <label htmlFor="travellers" className="field-label">{labels.form.people}</label>
+                  <input id="travellers" className="field" inputMode="numeric" type="number" min={1} max={20} value={form.travellers} onChange={(e) => set("travellers", e.target.value)} />
                   <Err k="travellers" />
                 </div>
                 <div>
-                  <label htmlFor="budget" className="field-label">Total Budget (₹)</label>
-                  <input id="budget" className="field" type="number" min={1} max={100000000} step={1} value={form.budget} onChange={(e) => set("budget", e.target.value)} />
+                  <label htmlFor="budget" className="field-label">{labels.form.budget}</label>
+                  <input id="budget" className="field" inputMode="numeric" type="number" min={1} max={100000000} step={1} value={form.budget} onChange={(e) => set("budget", e.target.value)} />
                   <Err k="budget" />
                 </div>
               </div>
               <div>
-                <label htmlFor="style" className="field-label">Travel Style</label>
+                <label htmlFor="style" className="field-label">{labels.form.style}</label>
                 <select id="style" className="field" value={form.style} onChange={(e) => set("style", e.target.value)}>
                   {TRAVEL_STYLES.map((s) => <option key={s} value={s}>{s === "Very Tight Budget" ? labels.tight : s}</option>)}
                 </select>
@@ -269,18 +269,25 @@ function Planner() {
                 </select>
                 {preferred && <span className="text-xs text-muted-foreground">{labels.landHint}</span>}
               </label>
+              <PhoneSection title={labels.form.extra} initial={!!(form.stopover || fare || notes || errors["stopover"])} hint={form.stopover} requiredOpen={!!errors["stopover"]}>
+                <div>
+                  <label htmlFor="stopover" className="field-label">{labels.form.stop}</label>
+                  <input id="stopover" className="field" maxLength={100} value={form.stopover} onChange={(e) => set("stopover", e.target.value)} placeholder="Chandigarh" />
+                  <Err k="stopover" />
+                </div>
               <FareInput value={fare} change={setFare} />
               <label className="grid gap-2 text-sm">{labels.otherPreferences}
                 <textarea className="field h-auto py-3" rows={2} maxLength={300} value={notes}
                   onChange={e => setNotes(e.target.value)} placeholder={labels.preferencesExample} />
               </label>
+              </PhoneSection>
               <Magnetic className="w-full">
                 <Button type="submit" className="btn-shine h-auto min-h-12 w-full py-3 text-base">{t.generate}</Button>
               </Magnetic>
             </form>
           </motion.div>
         ) : (
-          <Result {...result} preferred={preferred} fare={fare} setFare={setFare} notes={notes} setNotes={setNotes} onEdit={() => setResult(null)} />
+          <Result {...result} preferred={preferred} fare={fare} setFare={setFare} notes={notes} setNotes={setNotes} onEdit={() => { setResult(null); window.scrollTo(0, 0); }} />
         )}
       </section>
       <Disclaimer />
@@ -290,7 +297,7 @@ function Planner() {
 }
 
 function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, preferred }: { preferred: LandChoice; fare: string; setFare: (s: string) => void; notes: string; setNotes: (s: string) => void; input: TripInput; plan: MockPlan; onEdit: () => void }) {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const [chosenTransport, setTransport] = useState<TransportMode | undefined>(fare ? "custom" : preferred || undefined);
   const [chosenStay, setStay] = useState<StayTier>();
   const labels = plannerCopy[language];
@@ -364,7 +371,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, 
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-      className="grid gap-8"
+      className="trip-result grid gap-8"
     >
       <div className="ticket p-5 md:p-7">
         <p role="status" className="text-sm text-primary">{plan.summary ? plannerCopy[language].generated : plannerCopy[language].previewOnly}</p>
@@ -390,6 +397,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, 
       <fieldset disabled={updating} aria-busy={updating} className="min-w-0">
       <Unlockable stale={stale} grant={grant} unlock={unlock} input={input}
         plan={{ ...plan, ...adjusted, expenses, perDay, dayList: plan.dayList.map(d => ({ ...d, spend: perDay })) }} onEdit={onEdit}>
+        <PhoneSection title={labels.compare} hint={[choices[transport], input.days > 1 && choices[stay]].filter(Boolean).join(" · ")}>
         <div className="ticket liquid-glass p-5">
           <FareInput value={fare} change={v => { setFare(v); setTransport(v ? "custom" : preferred || undefined); }} />
         </div>
@@ -403,9 +411,11 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, 
           onTransportChange={mode => { if (!chosenTransport && mode === transport) setModeChanged(true); setTransport(mode); }}
           onStayChange={setStay}
         />
-        {plan.pricing && <Spending p={plan.pricing} mode={transport} stay={stay} days={input.days}
+        </PhoneSection>
+        {plan.pricing && <PhoneSection title={labels.spending.title} hint={inr(adjusted.total / input.travellers) + " · " + t.perPerson}><Spending p={plan.pricing} mode={transport} stay={stay} days={input.days}
           rows={rows} base={adjusted.base} buffer={adjusted.buffer}
-          onEdit={(key, value) => setEdits(prev => ({ ...prev, [key]: value }))} reset={() => setEdits({})} />}
+          onEdit={(key, value) => setEdits(prev => ({ ...prev, [key]: value }))} reset={() => setEdits({})} /></PhoneSection>}
+        <PhoneSection title={labels.form.preferences}>
         <div className="ticket liquid-glass grid gap-3 p-5 md:p-6">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid min-w-0 gap-2 text-sm">{labels.passport}
@@ -421,6 +431,9 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, 
             value={notes} onChange={event => setNotes(event.target.value)}
             placeholder={labels.preferencesExample} aria-describedby="update-hint" />
           <p id="update-hint" className="text-sm text-muted-foreground">{labels.refreshHint}</p>
+        </div>
+        </PhoneSection>
+        <div className="trip-update grid gap-3" data-stale={stale}>
           <Button type="button" className="btn-shine min-h-11" onClick={updateItinerary}
             disabled={updating || !stale}>
             <Sparkles />{updating ? labels.refreshingTrip : labels.refreshTrip}
@@ -428,7 +441,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, 
           {stale && failure && <p role="alert" className="text-sm text-rose-200">{failure}</p>}
           {stale && <p role="status" className="text-sm text-amber-200">{pendingGrant ? labels.verifiedRetry : labels.changed}</p>}
         </div>
-        {!stale && plan.checks && <TravelChecks checks={plan.checks} context={[...plan.route, ...plan.dayList.map(day => day.title)].join(" ")} />}
+        {!stale && plan.checks && <PhoneSection title={labels.beforeTravel} hint={labels.permits}><TravelChecks checks={plan.checks} context={[...plan.route, ...plan.dayList.map(day => day.title)].join(" ")} /></PhoneSection>}
         {!stale && grant && <RouteModeStrip input={input} />}
       </Unlockable>
       </fieldset>
@@ -541,7 +554,7 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock, stale }: {
         </h2>
         <RouteTimeline>{plan.dayList.map((d) => <DayCard key={d.day} d={d} where={where} />)}</RouteTimeline>
       </div>
-      <StaySuggestions input={input} />
+      {input.days > 1 && <PhoneSection title={labels.lodging.title}><StaySuggestions input={input} /></PhoneSection>}
       {!unlocked && (
         <div className="unlock-bar p-5 md:p-6">
           <h2 className="font-display text-2xl md:text-3xl">{labels.unlock}</h2>
@@ -578,7 +591,7 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock, stale }: {
         </div>
       )}
 
-      <div className="sticky bottom-4 z-10 ticket p-3 flex flex-wrap gap-2 bg-background/95 backdrop-blur">
+      <div data-preview={!unlocked} className="result-actions sticky bottom-4 z-10 ticket p-3 flex flex-wrap gap-2 bg-background/95 backdrop-blur">
         {unlocked === "vip" ? (
           <>
             <Button onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? labels.copied : labels.copy}</Button>
