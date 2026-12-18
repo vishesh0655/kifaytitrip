@@ -84,7 +84,7 @@ Deno.serve(async (request) => {
     const proof = z.object({
       tier: z.enum(["starter", "vip"]), trip: z.string(), signature: z.string(),
     }).safeParse(body.grant);
-    if (!proof.success || !await verifyGrant(proof.data, await tripKey(trip), Deno.env.get("RAZORPAY_KEY_SECRET") ?? ""))
+    if (!proof.success || !await verifyGrant(proof.data, await tripKey(trip), Deno.env.get("TRIP_GRANT_SECRET") ?? ""))
       return fail(403);
   }
   const invalid: ("origin" | "destination" | "stopover")[] = [];

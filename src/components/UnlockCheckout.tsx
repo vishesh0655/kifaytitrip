@@ -5,7 +5,29 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { PLAN_NAMES, type Grant, type UnlockPlan, tripKey } from "@/lib/trip-unlock";
 import { plannerCopy, useLanguage } from "@/lib/language";
-import { createRazorpayOrder, verifyRazorpayPayment } from "@/lib/razorpay.functions";
+import { z } from "zod";
+
+const api = import.meta.env.MODE === "pages" || import.meta.env["VITE_USE_HOSTED_CHECKOUT"] === "true"
+  ? "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/razorpay"
+  : "/api";
+
+async function post(action: "create-order" | "verify-payment", data: unknown) {
+  const response = await fetch(api + "/" + action, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data), signal: AbortSignal.timeout(30000),
+  });
+  if (!response.ok) throw new Error(action);
+  return response.json();
+}
+
+const orderSchema = z.object({
+  ok: z.literal(true), key_id: z.string().min(1), order_id: z.string().min(1),
+  amount: z.number().int().min(100), currency: z.literal("INR"),
+});
+const verifiedSchema = z.object({
+  ok: z.literal(true), verified: z.literal(true),
+  grant: z.object({ tier: z.enum(["starter", "vip"]), trip: z.string(), signature: z.string() }),
+});
 
 type RazorpaySuccessResponse = {
   razorpay_order_id: string;
@@ -37,7 +59,10 @@ function loadRazorpayScript(): Promise<boolean> {
     const script = document.createElement("script");
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true;
-    script.onload = () => resolve(true);
+    script.onload = () => {
+      if (!window.Razorpay) razorpayScriptPromise = null;
+      resolve(Boolean(window.Razorpay));
+    };
     script.onerror = () => {
       razorpayScriptPromise = null;
       resolve(false);
@@ -62,7 +87,8 @@ type UnlockCheckoutProps = {
 export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = false, onClose, onVerified }: UnlockCheckoutProps) {
   const { language } = useLanguage();
   const labels = plannerCopy[language];
-  const staticSite = import.meta.env.MODE === "pages";
+  const copy = labels.checkout;
+  const publicKey = import.meta.env["VITE_RAZORPAY_KEY_ID"] as string | undefined;
   const [loading, setLoading] = useState(false);
   const [rzpOpen, setRzpOpen] = useState(false);
   const [error, setError] = useState("");
@@ -76,87 +102,68 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
   }, [open]);
 
   async function startRazorpayCheckout() {
-    if (!plan) return;
+    if (!plan || loading) return;
     setError("");
     setLoading(true);
 
     try {
       const purchase = {
-        plan, upgrade, trip: await tripKey(input),
+        plan, upgrade, trip: await tripKey(input), amount: amount * 100, currency: "INR",
         ...(previous ? { starterSignature: previous.signature } : {}),
       };
       const [scriptReady, order] = await Promise.all([
         loadRazorpayScript(),
-        createRazorpayOrder({ data: purchase }),
+        post("create-order", purchase).then(value => orderSchema.parse(value)),
       ]);
 
-      if (!scriptReady || !window.Razorpay) {
-        setError("Could not load Razorpay Checkout. Please check your connection and try again.");
-        setLoading(false);
-        return;
-      }
+      if (!scriptReady || !window.Razorpay || order.amount !== purchase.amount ||
+          (publicKey && order.key_id !== publicKey)) throw new Error("Invalid checkout");
 
-      if (!order.ok) {
-        setError(order.error);
-        setLoading(false);
-        return;
-      }
-
+      let finished = false;
       const rzp = new window.Razorpay({
-        key: order.keyId,
-        amount: order.amountPaise,
+        key: order.key_id,
+        amount: order.amount,
         currency: order.currency,
         name: "Kifayati Trip",
-        description: PLAN_NAMES[plan],
-        order_id: order.orderId,
-        method: {
-          upi: true,
-          card: false,
-          netbanking: false,
-          wallet: false,
-          emi: false,
-          paylater: false,
-        },
+        description: (order.key_id.startsWith("rzp_test_") ? copy.test + " · " : "") + PLAN_NAMES[plan],
+        order_id: order.order_id,
+        retry: { enabled: false },
         theme: { color: "#1662bd" },
         modal: {
           ondismiss: () => {
+            if (finished) return;
+            finished = true;
+            setError(copy.cancel);
             setRzpOpen(false);
             setLoading(false);
           },
         },
         handler: async (response: RazorpaySuccessResponse) => {
+          if (finished) return;
+          finished = true;
           try {
-            const verification = await verifyRazorpayPayment({
-              data: {
-                ...purchase,
-                razorpayOrderId: response.razorpay_order_id,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-              },
-            });
-
-            if (!verification.ok || !verification.verified) {
-              const msg = verification.ok ? "Payment verification failed." : verification.error;
-              setRzpOpen(false);
-              setError(msg);
-              toast.error(msg);
-              return;
-            }
-
-            setRzpOpen(false);
-            await onVerified(verification.grant);
+            if (response.razorpay_order_id !== order.order_id) throw new Error("Order mismatch");
+            const { grant } = verifiedSchema.parse(await post("verify-payment", {
+              ...purchase, razorpay_order_id: order.order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            }));
+            if (grant.trip !== purchase.trip || grant.tier !== plan) throw new Error("Grant mismatch");
+            await onVerified(grant);
           } catch {
-            setRzpOpen(false);
-            setError("Could not verify payment. Please contact support if money was debited.");
-            toast.error("Could not verify payment.");
+            setError(copy.verify);
+            toast.error(copy.verify);
           } finally {
+            setRzpOpen(false);
             setLoading(false);
           }
         },
       });
 
-      rzp.on("payment.failed", (res) => {
-        const msg = res.error?.description || "UPI payment failed. Please try again.";
+      rzp.on("payment.failed", () => {
+        if (finished) return;
+        finished = true;
+        const msg = copy.failed;
         setRzpOpen(false);
         setLoading(false);
         setError(msg);
@@ -167,7 +174,8 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
       setRzpOpen(true);
       rzp.open();
     } catch {
-      setError("Unable to start Razorpay checkout. Please try again.");
+      setRzpOpen(false);
+      setError(copy.start);
       setLoading(false);
     }
   }
@@ -175,7 +183,7 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
   if (!plan) return null;
 
   return (
-    <Dialog open={open && !rzpOpen} onOpenChange={(o) => { if (!o && !rzpOpen) onClose(); }}>
+    <Dialog open={open && !rzpOpen} onOpenChange={(o) => { if (!o && !rzpOpen && !loading) onClose(); }}>
       <DialogContent className="unlock-zone unlock-modal max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto overflow-x-hidden rounded-2xl p-5 [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">{plan === "vip" ? labels.vip : labels.full}</DialogTitle>
@@ -186,28 +194,24 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
 
         <p className="unlock-amount text-center font-display text-5xl">₹{amount}</p>
 
-        {staticSite ? <p role="status" className="unlock-panel p-4 text-sm">{labels.pending}</p> : <>
-          <div className="unlock-panel grid gap-2 p-4 text-sm">
-            <div className="flex items-center gap-2 font-medium">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-              <span>Instant unlock after verified UPI payment</span>
-            </div>
-            <p className="unlock-muted text-xs">
-              Supports UPI QR scan on desktop and direct UPI app intent on mobile.
-            </p>
+        <div className="unlock-panel grid gap-2 p-4 text-sm">
+          <div className="flex items-center gap-2 font-medium">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+            <span>{copy.info}</span>
           </div>
+          {publicKey?.startsWith("rzp_test_") && <p className="text-amber-200">{copy.test}</p>}
+        </div>
 
-          {error && <p role="alert" className="text-center text-xs text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-center text-xs text-destructive">{error}</p>}
 
-          <Button
-            type="button"
-            disabled={loading}
-            onClick={() => void startRazorpayCheckout()}
-            className="unlock-cta h-12 text-base"
-          >
-            {loading ? <><Loader2 className="animate-spin" />Opening Razorpay UPI...</> : <><Smartphone />Pay ₹{amount} with UPI</>}
-          </Button>
-        </>}
+        <Button
+          type="button"
+          disabled={loading}
+          onClick={() => void startRazorpayCheckout()}
+          className="unlock-cta h-12 text-base"
+        >
+          {loading ? <><Loader2 className="animate-spin" />{copy.opening}</> : <><Smartphone />{copy.pay.replace("{amount}", String(amount))}</>}
+        </Button>
       </DialogContent>
     </Dialog>
   );

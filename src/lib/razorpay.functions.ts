@@ -1,147 +1,89 @@
+// Server only. Both the TanStack server and the hosted Edge Function use this handler.
+import { Buffer } from "node:buffer";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { createServerFn } from "@tanstack/react-start";
+import Razorpay from "razorpay";
 import { z } from "zod";
-import { grantMessage, resolveUnlockAmount, type Grant } from "./trip-unlock";
+import { grantMessage, resolveUnlockAmount } from "./trip-unlock.ts";
 
-const RAZORPAY_ORDERS_URL = "https://api.razorpay.com/v1/orders";
-
-const CreateOrderInput = z.object({
+const signature = z.string().regex(/^[a-f0-9]{64}$/);
+const purchase = z.object({
   plan: z.enum(["starter", "vip"]),
-  upgrade: z.boolean().optional().default(false),
-  trip: z.string().regex(/^[a-f0-9]{64}$/),
-  starterSignature: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  trip: signature,
+  upgrade: z.boolean().default(false),
+  starterSignature: signature.optional(),
+  amount: z.number().int().min(100).optional(),
+  currency: z.literal("INR").optional(),
+}).strict();
+const payment = purchase.extend({
+  razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]{1,80}$/),
+  razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]{1,80}$/),
+  razorpay_signature: signature,
 });
 
-const VerifyPaymentInput = CreateOrderInput.extend({
-  razorpayOrderId: z.string().trim().min(1).max(100),
-  razorpayPaymentId: z.string().trim().min(1).max(100),
-  razorpaySignature: z.string().trim().regex(/^[0-9a-f]{64}$/i, "Invalid payment signature"),
-});
+type Settings = { keyId: string; keySecret: string; grantSecret: string };
+const sign = (key: string, value: string) => createHmac("sha256", key).update(value).digest("hex");
+const matches = (expected: string, actual: string) =>
+  timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(actual, "hex"));
 
-export type CreateRazorpayOrderResult =
-  | {
-      ok: true;
-      keyId: string;
-      orderId: string;
-      amountPaise: number;
-      amountInr: number;
-      currency: "INR";
-    }
-  | { ok: false; error: string };
+export async function checkout(request: Request, config: Settings) {
+  const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin" });
+  const reply = (status: number, body: object) => Response.json(body, { status, headers });
+  const fail = (status: number, error: string) => reply(status, { ok: false, error });
+  const origin = request.headers.get("origin");
+  if (origin) {
+    if (!["https://vishesh0655.github.io", "https://kifaytitrip.pages.dev"].includes(origin)
+        && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) return fail(403, "origin");
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Headers", "content-type");
+    headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  }
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (request.method !== "POST") return fail(405, "method");
+  const action = new URL(request.url).pathname.split("/").pop();
+  if (action !== "create-order" && action !== "verify-payment") return fail(404, "endpoint");
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return fail(400, "input");
+  const body: unknown = await request.json().catch(() => null);
+  const callback = action === "verify-payment" ? payment.safeParse(body) : null;
+  const parsed = callback ?? purchase.safeParse(body);
+  if (!parsed.success) return fail(400, "input");
+  const data = parsed.data;
+  const { keyId, keySecret, grantSecret } = config;
+  if (!keyId || !keySecret || !grantSecret) return fail(500, "configuration");
+  const amount = resolveUnlockAmount(data.plan, data.upgrade) * 100;
+  if (!Number.isSafeInteger(amount) || amount < 100 || (data.amount !== undefined && data.amount !== amount))
+    return fail(400, "amount");
+  if (data.upgrade && (data.plan !== "vip" || !data.starterSignature ||
+      !matches(sign(grantSecret, grantMessage("starter", data.trip)), data.starterSignature)))
+    return fail(400, "upgrade");
 
-export type VerifyRazorpayPaymentResult =
-  | { ok: true; verified: true; paymentId: string; grant: Grant }
-  | { ok: false; verified: false; error: string };
-
-function getRazorpayConfig() {
-  // Keep RAZORPAY_KEY_SECRET strictly server-side (never prefix with VITE_).
-  const keyId = process.env["RAZORPAY_KEY_ID"]?.trim();
-  const keySecret = process.env["RAZORPAY_KEY_SECRET"]?.trim();
-  return { keyId, keySecret };
-}
-
-export const createRazorpayOrder = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => CreateOrderInput.parse(input))
-  .handler(async ({ data }): Promise<CreateRazorpayOrderResult> => {
-    const { keyId, keySecret } = getRazorpayConfig();
-    if (!keyId || !keySecret) {
-      return { ok: false, error: "Razorpay is not configured on the server." };
-    }
-
-    if (data.upgrade && (data.plan !== "vip" || !data.starterSignature ||
-      !timingSafeEqual(Buffer.from(data.starterSignature), Buffer.from(createHmac("sha256", keySecret)
-        .update(grantMessage("starter", data.trip)).digest("hex"))))) {
-      return { ok: false, error: "A verified Starter plan is required." };
-    }
-    const amountInr = resolveUnlockAmount(data.plan, data.upgrade);
-    const amountPaise = amountInr * 100;
-    const receipt = `kt_${Date.now()}_${randomUUID().slice(0, 6)}`;
-    const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
-
-    try {
-      const res = await fetch(RAZORPAY_ORDERS_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Basic ${auth}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          amount: amountPaise,
-          currency: "INR",
-          receipt,
-          notes: {
-            tier: data.plan,
-            trip: data.trip,
-            upgrade: String(data.upgrade),
-          },
-        }),
+  try {
+    const client = new Razorpay({ key_id: keyId, key_secret: keySecret });
+    if (!callback) {
+      const order = await client.orders.create({
+        amount, currency: "INR", receipt: "kt_" + randomUUID(),
+        notes: { tier: data.plan, trip: data.trip, upgrade: String(data.upgrade) },
       });
-
-      const json = (await res.json()) as {
-        id?: string;
-        error?: { description?: string; reason?: string };
-      };
-
-      if (!res.ok || !json.id) {
-        return {
-          ok: false,
-          error: json.error?.description || "Could not create Razorpay order. Please try again.",
-        };
-      }
-
-      return {
-        ok: true,
-        keyId,
-        orderId: json.id,
-        amountPaise,
-        amountInr,
-        currency: "INR",
-      };
-    } catch {
-      return { ok: false, error: "Unable to reach Razorpay. Please try again." };
-    }
-  });
-
-export const verifyRazorpayPayment = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => VerifyPaymentInput.parse(input))
-  .handler(async ({ data }): Promise<VerifyRazorpayPaymentResult> => {
-    const { keyId, keySecret } = getRazorpayConfig();
-    if (!keyId || !keySecret) {
-      return { ok: false, verified: false, error: "Razorpay is not configured on the server." };
+      if (!order.id || Number(order.amount) !== amount || order.currency !== "INR") return fail(500, "order");
+      return reply(200, { ok: true, key_id: keyId, order_id: order.id, amount, currency: "INR" });
     }
 
-    const expected = createHmac("sha256", keySecret)
-      .update(`${data.razorpayOrderId}|${data.razorpayPaymentId}`)
-      .digest("hex");
+    if (!callback.success) return fail(400, "input");
+    const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: proof } = callback.data;
+    if (!matches(sign(keySecret, orderId + "|" + paymentId), proof)) return fail(400, "signature");
 
-    const actualBuf = Buffer.from(data.razorpaySignature.toLowerCase(), "utf8");
-    const expectedBuf = Buffer.from(expected.toLowerCase(), "utf8");
-
-    if (actualBuf.length !== expectedBuf.length || !timingSafeEqual(actualBuf, expectedBuf)) {
-      return { ok: false, verified: false, error: "Payment signature verification failed." };
-    }
-
-    const headers = { Authorization: "Basic " + Buffer.from(keyId + ":" + keySecret).toString("base64") };
-    const failure = { ok: false, verified: false, error: "Payment has not been confirmed for this trip." } as const;
-    try {
-      const [orderRes, paymentRes] = await Promise.all([
-        fetch(RAZORPAY_ORDERS_URL + "/" + encodeURIComponent(data.razorpayOrderId), { headers }),
-        fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(data.razorpayPaymentId), { headers }),
-      ]);
-      if (!orderRes.ok || !paymentRes.ok) return failure;
-      const order = await orderRes.json();
-      const payment = await paymentRes.json();
-      const amount = resolveUnlockAmount(data.plan, data.upgrade) * 100;
-      if (order.id !== data.razorpayOrderId || order.status !== "paid" ||
-          order.notes?.trip !== data.trip || order.notes.tier !== data.plan ||
-          order.notes.upgrade !== String(data.upgrade) || order.amount !== amount || order.currency !== "INR" ||
-          payment.id !== data.razorpayPaymentId || payment.order_id !== order.id ||
-          payment.amount !== amount || payment.currency !== "INR" || payment.status !== "captured" ||
-          payment.amount_refunded !== 0) return failure;
-      const signature = createHmac("sha256", keySecret).update(grantMessage(data.plan, data.trip)).digest("hex");
-      return { ok: true, verified: true, paymentId: data.razorpayPaymentId,
-        grant: { tier: data.plan, trip: data.trip, signature } };
-    } catch {
-      return failure;
-    }
-  });
+    // Reconcile the signed callback against Razorpay's server-side order and captured payment.
+    const [order, paid] = await Promise.all([client.orders.fetch(orderId), client.payments.fetch(paymentId)]);
+    if (order.id !== orderId || order.status !== "paid" || order.notes?.["trip"] !== data.trip ||
+        order.notes["tier"] !== data.plan || order.notes["upgrade"] !== String(data.upgrade) ||
+        Number(order.amount) !== amount || order.currency !== "INR" ||
+        paid.id !== paymentId || paid.order_id !== order.id || Number(paid.amount) !== amount ||
+        paid.currency !== "INR" || paid.status !== "captured" || paid.amount_refunded !== 0)
+      return fail(400, "unconfirmed");
+    return reply(200, { ok: true, verified: true, grant: {
+      tier: data.plan, trip: data.trip, signature: sign(grantSecret, grantMessage(data.plan, data.trip)),
+    } });
+  } catch (error) {
+    return (error as { statusCode?: number } | null)?.statusCode === 401
+      ? fail(401, "authentication") : fail(500, "gateway");
+  }
+}

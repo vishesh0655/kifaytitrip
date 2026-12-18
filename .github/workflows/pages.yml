@@ -23,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run build -- --mode pages
         env:
+          VITE_RAZORPAY_KEY_ID: ${{ vars.VITE_RAZORPAY_KEY_ID }}
           VITE_TELEGRAM_NOTE_URL: ${{ vars.VITE_TELEGRAM_NOTE_URL }}
       - run: test -s dist/client/index.html && test -s dist/client/planner/index.html
       - uses: actions/upload-pages-artifact@v3

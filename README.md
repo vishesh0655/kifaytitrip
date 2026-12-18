@@ -53,3 +53,12 @@ The through-train check uses paired endpoints from [Indian Railways Trains at a 
 ### Overland travel
 
 Bus only allows changes of bus. Train + bus combines indexed rail endpoints and curated bus gateways in either direction. For example, the [Goa Sampark Kranti timetable](https://rb.indianrailways.gov.in/uploads/directorate/coaching/TAG_2026/Sampark_Kranti_Exp.pdf) links Madgaon and Chandigarh, and [Himachal Tourism](https://himachaltourism.gov.in/destination/manali/) lists buses from Chandigarh to Manali. Check train operating days and separately booked bus connections for both directions. A route suggestion is not live inventory.
+
+## Razorpay Standard Checkout
+
+Use Node 22.13+ and run `npm ci`. Copy `.env.example` to `.env` for a new workspace. Keep the Razorpay secret and a separate random 32-byte hex `TRIP_GRANT_SECRET` server-side. Only the public key ID belongs in `VITE_RAZORPAY_KEY_ID`.
+
+- Run `npm run dev` and open /planner. With `VITE_USE_HOSTED_CHECKOUT=false`, TanStack handles POST /api/create-order and /api/verify-payment. Set it to true to use the deployed payment function in development.
+- Both static builds use the Supabase razorpay function. Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and TRIP_GRANT_SECRET in Supabase secrets. Deploy razorpay and gemini-plan together. Set the GitHub Actions variable VITE_RAZORPAY_KEY_ID to the corresponding public ID and rebuild both sites.
+- Create an order with plan (starter or vip), trip (the tripKey hash), and optionally upgrade and starterSignature. The server sets the INR amount in paise. Verification takes the same purchase and Razorpay's three callback fields. Only a matching captured payment issues a trip grant.
+- Use test keys and [Razorpay test payment methods](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) to check success, failure and cancellation. Test payments grant access on public test deployments. Before live use, replace the test keys, rotate TRIP_GRANT_SECRET to invalidate test grants, enable automatic capture and rebuild. No database migration is needed.

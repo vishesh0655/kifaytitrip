@@ -11,4 +11,4 @@ export function resolveUnlockAmount(plan: UnlockPlan, upgrade = false): number {
   return upgrade && plan === "vip" ? PDF_UPGRADE_PRICE : UNLOCK_PRICES[plan];
 }
 
-export { tripKey, grantMessage, type Grant } from "../../supabase/functions/_shared/access";
+export { tripKey, grantMessage, type Grant } from "../../supabase/functions/_shared/access.ts";

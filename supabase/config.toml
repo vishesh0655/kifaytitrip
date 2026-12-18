@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.gemini-plan]
 verify_jwt = false
+
+[functions.razorpay]
+verify_jwt = false
