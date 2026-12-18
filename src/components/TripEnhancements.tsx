@@ -63,6 +63,7 @@ export function BudgetAdjusterAndSplit({
   total,
   transport,
   stay,
+  explicit,
   onTransportChange,
   onStayChange,
 }: {
@@ -71,17 +72,20 @@ export function BudgetAdjusterAndSplit({
   total: number;
   transport: TransportMode;
   stay: StayTier;
+  explicit: boolean;
   onTransportChange: (t: TransportMode) => void;
   onStayChange: (s: StayTier) => void;
 }) {
   const [within, setWithin] = useState(input.style === "Very Tight Budget");
   const cheapest = defaultTripOptions(plan, "Budget");
-  const bestMode = transport === "custom" || transport === "bike" || transport === "car" ? transport : cheapest.transport;
+  const bestMode = explicit || transport === "custom" || transport === "bike" || transport === "car" ? transport : cheapest.transport;
   const bestStay = stay === "friends" || stay === "tent" ? stay : cheapest.stay;
   const saving = total - adjustPlanBudget(plan, bestMode, bestStay).total;
   const [copiedSplit, setCopiedSplit] = useState(false);
   const { t, language } = useLanguage();
   const labels = plannerCopy[language];
+  const mixed = plan.routes?.train?.includes("🚌");
+  const choices = mixed ? { ...labels.choices, train: labels.mixedMode } : labels.choices;
   const price = (key: TransportMode | StayTier) => {
     if (key === "custom") return "₹" + plan.customFare?.toLocaleString("en-IN");
     const amount = key === "route" || key === "train" || key === "hotel"
@@ -103,7 +107,7 @@ export function BudgetAdjusterAndSplit({
 
   async function copySplit() {
     try {
-      await navigator.clipboard.writeText(buildGroupSplitMessage(input, total, transport, stay));
+      await navigator.clipboard.writeText(buildGroupSplitMessage(input, total, transport, stay, choices[transport]));
       setCopiedSplit(true);
       toast.success("Group split copied for WhatsApp!");
       setTimeout(() => setCopiedSplit(false), 2000);
@@ -142,7 +146,7 @@ export function BudgetAdjusterAndSplit({
         {within && total > input.budget && <p className="text-amber-200">{labels.aboveFilter}</p>}
         {saving > 0 ? <button type="button" className="text-left text-primary underline"
           onClick={() => { onTransportChange(bestMode); onStayChange(bestStay); }}>
-          {labels.saveBy} ₹{saving.toLocaleString("en-IN")} · {labels.choices[bestMode]}{input.days > 1 && " + " + labels.choices[bestStay]}
+          {labels.saveBy} ₹{saving.toLocaleString("en-IN")} · {choices[bestMode]}{input.days > 1 && " + " + labels.choices[bestStay]}
         </button> : total > input.budget && <p>{labels.suggestCut}</p>}
       </div>
       <div className="grid gap-5">
@@ -150,7 +154,7 @@ export function BudgetAdjusterAndSplit({
           <p className="field-label">{labels.modes} · {labels.group}</p>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(TRANSPORT_LABELS) as TransportMode[]).map((mode) => {
-              if (!plan.routes?.[mode]) return null;
+              if (!plan.routes?.[mode] || (explicit && (transport === "train" || transport === "bus") && mode === "flight")) return null;
               const Icon = transportIcons[mode];
               const active = transport === mode;
               if (within && !active && adjustPlanBudget(plan, mode, stay).total > input.budget) return null;
@@ -172,7 +176,7 @@ export function BudgetAdjusterAndSplit({
                     />
                   )}
                   <Icon className="size-3.5" />
-                  <span>{labels.choices[mode]} · {price(mode)}</span>
+                  <span>{choices[mode]} · {price(mode)}</span>
                 </button>
               );
             })}
@@ -181,7 +185,9 @@ export function BudgetAdjusterAndSplit({
 
         <div className="grid gap-1 text-sm" aria-live="polite">
           <p className="font-medium text-primary">{plan.routes?.[transport]}</p>
-          <p className="text-muted-foreground">{!plan.routes?.train ? labels.noTrain : transport === "train" ? labels.railNote : ""}</p>
+          <p className="text-muted-foreground">{transport === "bus" && explicit ? labels.landHint : !plan.routes?.train ? labels.noTrain : transport === "train" ? (mixed ? labels.mixedNote : labels.railNote) : ""}</p>
+          {(transport === "bus" || (mixed && transport === "train")) && /manali|dharamshala|मनाली|धर्मशाला/i.test(plan.route.join(" ")) &&
+            <a className="underline" href="https://online.hrtchp.com/oprs-web/" target="_blank" rel="noreferrer">HRTC ↗</a>}
           {transport === "train" && (
             <div className="flex flex-wrap gap-3">
               <a className="underline" href="https://www.irctc.co.in/nget/train-search" target="_blank" rel="noreferrer">IRCTC ↗</a>

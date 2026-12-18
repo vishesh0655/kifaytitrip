@@ -84,12 +84,13 @@ export function buildGroupSplitMessage(
   total: number,
   transport: TransportMode,
   stay: StayTier,
+  transportLabel = TRANSPORT_LABELS[transport],
 ): string {
   const perPerson = Math.round(total / Math.max(1, input.travellers));
   const route = [input.origin, input.stopover, input.destination].filter(Boolean).join(" → ");
   return [
     `🧳 *${route}* (${input.days} days · ${input.travellers} travellers)`,
-    `🧭 Transport: ${TRANSPORT_LABELS[transport]}`,
+    `🧭 Transport: ${transportLabel}`,
     `🏨 Stay: ${STAY_LABELS[stay]}`,
     `💰 Total Estimate: ₹${total.toLocaleString("en-IN")}`,
     `👥 *Per Person Split: ₹${perPerson.toLocaleString("en-IN")}*`,

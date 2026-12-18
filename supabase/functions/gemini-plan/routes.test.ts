@@ -1,7 +1,7 @@
 import { countryFor } from "./places";
 import { permitChecklist } from "./permits";
 import { expect, it } from "vitest";
-import { railLink, routeDetails } from "./routes";
+import { railJourney, railLink, routeDetails } from "./routes";
 
 it("only offers indexed rail endpoints in the requested direction", () => {
   expect(railLink("Delhi", "Chandigarh", "", "place")).toContain("New Delhi → Chandigarh");
@@ -31,4 +31,13 @@ it("separates overseas routes from domestic rail and road choices", () => {
   expect(countryFor("bangkok")).toBe("thailand");
   expect(countryFor("giratoli, adibadri, chamoli, uttarakhand, india")).toBe("india");
   expect(routeDetails("", { bus: "through bus", flight: "DEL to BKK" }, { bus: 200, flight: 24000 }, true)).toEqual({ flight: "DEL to BKK" });
+});
+
+it("links Goa and Manali by rail to Chandigarh and a separate bus, both ways", () => {
+  expect([countryFor("goa"), countryFor("manali")]).toContain("india");
+  expect(railJourney("goa", "manali", "", "place")).toBe("🚆 Madgaon → Chandigarh · 12449/12450 · 🚌 Chandigarh → Manali");
+  expect(railJourney("manali", "goa", "chandigarh", "place")).toContain("🚌 Manali → Chandigarh · 🚆 Chandigarh → Madgaon");
+  expect(railJourney("goa", "manali", "jaipur", "place")).toBe("");
+  expect(railJourney("delhi", "manali", "", "place")).toBe("");
+  expect(railJourney("delhi", "chandigarh", "", "place")).not.toContain("🚌");
 });

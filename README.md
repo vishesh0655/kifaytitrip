@@ -49,3 +49,7 @@ With PHOTON_URL configured, the server checks directory misses for exact names v
 ### Rail coverage
 
 The through-train check uses paired endpoints from [Indian Railways Trains at a Glance 2026](https://rb.indianrailways.gov.in/uploads/directorate/coaching/TAG_2026/Train_Name_Index.pdf). Run `python scripts/build-rail.py Train_Name_Index.pdf` with pypdf installed. This conservative subset skips ambiguous wrapped rows and intermediate stations. Recheck column offsets when updating editions. It does not confirm current departures or seats.
+
+### Overland travel
+
+Bus only allows changes of bus. Train + bus combines indexed rail endpoints and curated bus gateways in either direction. For example, the [Goa Sampark Kranti timetable](https://rb.indianrailways.gov.in/uploads/directorate/coaching/TAG_2026/Sampark_Kranti_Exp.pdf) links Madgaon and Chandigarh, and [Himachal Tourism](https://himachaltourism.gov.in/destination/manali/) lists buses from Chandigarh to Manali. Check train operating days and separately booked bus connections for both directions. A route suggestion is not live inventory.

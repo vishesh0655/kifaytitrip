@@ -62,10 +62,13 @@ function reviewMessage(error: PlanWithheld, labels: (typeof plannerCopy)[keyof t
   return labels.withheld;
 }
 
+type LandChoice = "" | "bus" | "train";
+
 function Planner() {
   const { language, t } = useLanguage();
   const labels = plannerCopy[language];
   const [suggestions, setSuggestions] = useState<Record<string, string[]>>({});
+  const [preferred, setPreferred] = useState<LandChoice>("");
   const [fare, setFare] = useState("");
   const [notes, setNotes] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -98,10 +101,11 @@ function Planner() {
     });
     setFare("");
     setNotes("");
-    void generate(trip, "", "");
+    setPreferred("");
+    void generate(trip, "", "", "");
   }
 
-  async function generate(input: TripInput, amount = fare, request = notes) {
+  async function generate(input: TripInput, amount = fare, request = notes, mode = preferred) {
     if (generating) return;
     const shortNames = (["origin", "destination", "stopover"] as const).filter(field =>
       !(field === "stopover" && !input.stopover) && (input[field].match(/\p{L}/gu)?.length ?? 0) < 2
@@ -115,8 +119,9 @@ function Planner() {
     setGenerating(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
     try {
-      const plan = await generateGeminiPlan(input, language, undefined, amount || request.trim() ? {
-        ...(amount ? { transport: "custom" as const, customFare: Number(amount) } : {}), notes: request.trim(),
+      const plan = await generateGeminiPlan(input, language, undefined, mode || amount || request.trim() ? {
+        ...(mode ? { transport: mode } : amount ? { transport: "custom" as const } : {}),
+        ...(amount ? { customFare: Number(amount) } : {}), notes: request.trim(),
       } : undefined);
       setRecentTrips(saveRecentTrip(input));
       setResult({ input, plan });
@@ -255,6 +260,14 @@ function Planner() {
                 </select>
               </div>
               {form.style === "Very Tight Budget" && <p className="text-sm text-primary">{labels.tightHint}</p>}
+              <label className="grid gap-2 text-sm">{labels.modes}
+                <select id="preferred-mode" className="field" value={preferred} onChange={e => setPreferred(e.target.value as LandChoice)}>
+                  <option value="">{labels.autoMode}</option>
+                  <option value="bus">{labels.busOnly}</option>
+                  <option value="train">{labels.railMode}</option>
+                </select>
+                {preferred && <span className="text-xs text-muted-foreground">{labels.landHint}</span>}
+              </label>
               <FareInput value={fare} change={setFare} />
               <label className="grid gap-2 text-sm">{labels.otherPreferences}
                 <textarea className="field h-auto py-3" rows={2} maxLength={300} value={notes}
@@ -266,7 +279,7 @@ function Planner() {
             </form>
           </motion.div>
         ) : (
-          <Result {...result} fare={fare} setFare={setFare} notes={notes} setNotes={setNotes} onEdit={() => setResult(null)} />
+          <Result {...result} preferred={preferred} fare={fare} setFare={setFare} notes={notes} setNotes={setNotes} onEdit={() => setResult(null)} />
         )}
       </section>
       <Disclaimer />
@@ -275,9 +288,9 @@ function Planner() {
   );
 }
 
-function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }: { fare: string; setFare: (s: string) => void; notes: string; setNotes: (s: string) => void; input: TripInput; plan: MockPlan; onEdit: () => void }) {
+function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, preferred }: { preferred: LandChoice; fare: string; setFare: (s: string) => void; notes: string; setNotes: (s: string) => void; input: TripInput; plan: MockPlan; onEdit: () => void }) {
   const { language } = useLanguage();
-  const [chosenTransport, setTransport] = useState<TransportMode | undefined>(fare ? "custom" : undefined);
+  const [chosenTransport, setTransport] = useState<TransportMode | undefined>(fare ? "custom" : preferred || undefined);
   const [chosenStay, setStay] = useState<StayTier>();
   const labels = plannerCopy[language];
   const [original, setPlan] = useState(preview);
@@ -285,7 +298,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
   const plan = withRates(original, input, edits);
   if (fare !== "") {
     plan.customFare = Number(fare);
-    plan.routes = { ...plan.routes, custom: labels.choices.custom };
+    plan.routes = { ...plan.routes, custom: (preferred && plan.routes?.[preferred]) || labels.choices.custom };
   }
   const [grant, setGrant] = useState<Grant | null>(null);
   const [passportCountry, setPassportCountry] = useState("");
@@ -298,12 +311,14 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
   const stay = chosenStay ?? defaults.stay;
   const adjusted = adjustPlanBudget(plan, transport, stay);
   const perDay = Math.round(adjusted.total / input.days);
-  const rows = plan.pricing ? spendingRows(plan.pricing, input, transport, stay, labels.spending, labels.choices, plan.customFare) : [];
+  const choices = plan.routes?.train?.includes("🚌") ? { ...labels.choices, train: labels.mixedMode } : labels.choices;
+  const rows = plan.pricing ? spendingRows(plan.pricing, input, transport, stay, labels.spending, choices, plan.customFare) : [];
   const expenses = rows.length ? [...rows, { key: "buffer", label: labels.spending.buffer, amount: adjusted.buffer }] : adjusted.expenses;
-  const preferences = { transport, ...(transport === "custom" ? { customFare: Number(fare) } : {}), ...(month ? { month } : {}), passportCountry: passportCountry.trim(), ...(input.days > 1 ? { stay } : {}), notes: notes.trim() };
+  const preferences = { transport: transport === "custom" && preferred ? preferred : transport, ...(transport === "custom" ? { customFare: Number(fare) } : {}), ...(month ? { month } : {}), passportCountry: passportCountry.trim(), ...(input.days > 1 ? { stay } : {}), notes: notes.trim() };
   const selection = JSON.stringify(preferences);
   const [applied, setApplied] = useState(selection);
-  const stale = applied !== selection || !!pendingGrant;
+  const [modeChanged, setModeChanged] = useState(false);
+  const stale = applied !== selection || !!pendingGrant || modeChanged;
   async function updateItinerary() {
     setUpdating(true);
     setFailure("");
@@ -316,6 +331,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
       setPlan(next);
       setTransport(transport);
       setStay(stay);
+      setModeChanged(false);
       setApplied(selection);
     } catch (error) {
       setFailure(error instanceof PlanWithheld ? reviewMessage(error, labels) : labels.refreshError);
@@ -334,6 +350,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
       }
       setTransport(transport);
       setStay(stay);
+      setModeChanged(false);
       setApplied(selection);
       setFailure("");
     }
@@ -373,15 +390,16 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes }
       <Unlockable stale={stale} grant={grant} unlock={unlock} input={input}
         plan={{ ...plan, ...adjusted, expenses, perDay, dayList: plan.dayList.map(d => ({ ...d, spend: perDay })) }} onEdit={onEdit}>
         <div className="ticket liquid-glass p-5">
-          <FareInput value={fare} change={v => { setFare(v); setTransport(v ? "custom" : undefined); }} />
+          <FareInput value={fare} change={v => { setFare(v); setTransport(v ? "custom" : preferred || undefined); }} />
         </div>
         <BudgetAdjusterAndSplit
           input={input}
           plan={plan}
           total={adjusted.total}
+          explicit={!!chosenTransport}
           transport={transport}
           stay={stay}
-          onTransportChange={setTransport}
+          onTransportChange={mode => { if (!chosenTransport && mode === transport) setModeChanged(true); setTransport(mode); }}
           onStayChange={setStay}
         />
         {plan.pricing && <Spending p={plan.pricing} mode={transport} stay={stay} days={input.days}

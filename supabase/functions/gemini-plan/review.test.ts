@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { correction, validDraft, applyReview, acceptableRoute, reviewDraft } from "./review";
+import { matchesTransport, correction, validDraft, applyReview, acceptableRoute, reviewDraft } from "./review";
 
 function draft() {
   const day = { title: "Old town", morning: "Walk through the market", afternoon: "Museum visit", evening: "Evening walk", tip: "Check opening hours" };
@@ -73,4 +73,20 @@ it("requires complete paid days and allows an explicitly chosen vehicle without 
   const verdict = { decision: "pass", unsupported: [], issue: "none" };
   expect(applyReview(paid, verdict, "car")).toBe(true);
   expect(applyReview(paid, verdict)).toBe(false);
+});
+
+it("blocks substituted flights and trains on bus trips including access notes", () => {
+  const plan = draft();
+  expect(matchesTransport(plan, "bus")).toBe(true);
+  for (const wrong of ["Take a flight", "Fly to Delhi", "Flight se jao", "हवाई अड्डे जाएँ", "Take the train"]) {
+    plan.checks.access = wrong;
+    expect(matchesTransport(plan, "bus")).toBe(false);
+  }
+  const mixed = { ...draft(), routes: { train: "🚆 Madgaon → Chandigarh · 🚌 Chandigarh → Manali" } };
+  mixed.checks.access = "Train to Chandigarh";
+  expect(matchesTransport(mixed, "train")).toBe(false);
+  mixed.checks.access += " then bus to Manali";
+  expect(matchesTransport(mixed, "train")).toBe(true);
+  mixed.days[1]!.morning = "Fly to Delhi";
+  expect(matchesTransport(mixed, "train")).toBe(false);
 });

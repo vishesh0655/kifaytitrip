@@ -3,6 +3,7 @@ import rail from "./rail.json" with { type: "json" };
 
 // Only the endpoints printed in Trains at a Glance are evidence of a through train.
 const cities: Record<string, string> = {
+  "margao": "madgaon", "goa": "madgaon",
   "new delhi": "delhi", "delhi cantt": "delhi", "delhi sarai rohilla": "delhi",
   "anand vihar (t)": "delhi", "h nizamuddin": "delhi", "hazrat nizamuddin": "delhi",
   "mumbai central": "mumbai", "bandra (t)": "mumbai", "lokmanya tilak (t)": "mumbai",
@@ -23,6 +24,44 @@ export function railLink(origin: string, destination: string, stopover: string, 
   for (const [a, b, number] of rail) {
     if (station(a) === from && station(b) === to) return a + " → " + b + " · " + number;
     if (station(b) === from && station(a) === to) return b + " → " + a + " · " + number;
+  }
+  return "";
+}
+
+// Curated road feeders. Only connect to stations with an indexed rail leg.
+const gateways = new Map<string, string[]>([
+  // https://himachaltourism.gov.in/destination/manali/
+  ["manali", ["Chandigarh", "Delhi", "Dehradun"]],
+  // https://himachaltourism.gov.in/destination/dharamshala/
+  ["dharamshala", ["Pathankot", "Chandigarh", "Delhi"]],
+  // https://dehradun.nic.in/how-to-reach/
+  ["mussoorie", ["Dehradun"]],
+  // https://darjeeling.gov.in/how-to-reach/
+  ["darjeeling", ["Siliguri"]],
+]);
+
+export function railJourney(origin: string, destination: string, stopover: string, scope: string) {
+  if (!origin || scope !== "place") return "";
+  const direct = railLink(origin, destination, stopover, scope);
+  if (direct) return direct;
+  const from = station(origin.split(",")[0]);
+  const to = station(destination.split(",")[0]);
+  const via = station(stopover.split(",")[0]);
+  if (from === to) return "";
+  for (const reverse of [false, true]) {
+    const town = reverse ? from : to;
+    const start = reverse ? to : from;
+    const hubs = gateways.get(town) ?? [];
+    // Don't send visitors away from their own bus hub just to add a train.
+    if (!via && hubs.some(hub => station(hub) === start)) continue;
+    for (const hub of hubs) {
+      if (via && via !== station(hub)) continue;
+      const leg = reverse ? railLink(hub, start, "", "place") : railLink(start, hub, "", "place");
+      if (!leg) continue;
+      const label = town[0].toUpperCase() + town.slice(1);
+      return reverse ? "🚌 " + label + " → " + hub + " · 🚆 " + leg :
+        "🚆 " + leg + " · 🚌 " + hub + " → " + label;
+    }
   }
   return "";
 }
