@@ -25,6 +25,7 @@ jobs:
         env:
           VITE_TELEGRAM_NOTE_URL: ${{ vars.VITE_TELEGRAM_NOTE_URL }}
       - run: test -s dist/client/index.html && test -s dist/client/planner/index.html
+      - run: node scripts/check-public-build.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/client

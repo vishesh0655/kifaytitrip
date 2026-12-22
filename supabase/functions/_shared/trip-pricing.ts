@@ -5,7 +5,11 @@ export const rateKeys = [
   "outboundKm", "returnKm", "localKm", "fuelPrice", "carTolls", "bikeTolls",
   "carParking", "bikeParking", "transfers",
 ] as const;
-export type Rates = Record<typeof rateKeys[number], number>;
+export type Rates = Record<typeof rateKeys[number], number> & {
+  // Only supplied by the server for a timetable with known overnight legs.
+  trainNights?: number;
+  localTransit?: number;
+};
 export type Pricing = Rates & { carMileage: number; bikeMileage: number; cars: number; bikes: number };
 
 export function initialPricing(rates: Rates, travellers: number): Pricing {
@@ -24,8 +28,12 @@ export function vehicleCost(p: Pricing, mode: "car" | "bike") {
   return { distance, count, litres, fuel, tolls, parking, transfers, total: fuel + tolls + parking + transfers };
 }
 
+export function lodgingNights(p: Rates | undefined, days: number) {
+  return Math.max(0, days - 1 - (p?.trainNights ?? 0));
+}
+
 export function priceTrip(p: Pricing, days: number, travellers: number) {
-  const nights = days - 1;
+  const nights = lodgingNights(p, days);
   const rooms = Math.ceil(travellers / 2);
   const meals = {
     breakfast: Math.round(p.breakfast * days * travellers),

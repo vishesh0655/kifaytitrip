@@ -34,6 +34,7 @@ jobs:
           test -s dist/client/index.html
           test -s dist/client/planner/index.html
           grep -q 'href="/assets/' dist/client/index.html
+          node scripts/check-public-build.mjs
       - name: Publish production assets
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

@@ -65,7 +65,11 @@ type Scope = "place" | "state" | "country";
 
 export function component(value: string, index: number) {
   let name = normalize(value).replace(/[’‘]/g, "'");
-  if (index === 0) name = name.replace(/^(?:village|vill\.?|gram|ग्राम|गाँव)\s+/, "");
+  if (index === 0) {
+    name = name.replace(/^(?:village|vill\.?|gram|ग्राम|गाँव)\s+/, "");
+    if (/^(?:udaipur city|udaipur city railway station|udaipur city \(udz\)|udz|उदयपुर|उदयपुर सिटी)$/.test(name)) return "udaipur";
+    if (/^(?:chandigarh (?:jn\.?|junction|railway station|\(cdg\))|cdg|चंडीगढ़|चंडीगढ)$/.test(name)) return "chandigarh";
+  }
   else name = name.replace(/^(?:district|distt?\.?|state|tehsil|tahsil|taluk|taluka|जिला|ज़िला|तहसील)\s*[:.-]?\s+/, "")
     .replace(/\s+(?:district|state|tehsil|tahsil|taluk|taluka|जिला|तहसील)$/, "");
   return aliases.get(name) ?? name;
@@ -73,6 +77,12 @@ export function component(value: string, index: number) {
 
 export function locationParts(value: string) {
   const parts = value.split(/[,，،]/).map(component);
+  if (parts[0] === "udaipur" && parts[1] === "राजस्थान") parts[1] = "rajasthan";
+  // UDZ is specifically in Rajasthan. A qualified Udaipur in Tripura is a different place.
+  if (/^(?:udz|udaipur city(?: railway station| \(udz\))?|उदयपुर सिटी)$/i.test(value.split(/[,，،]/)[0].trim())) {
+    if (!matchesParents(parts.slice(1), ["rajasthan", "india"])) return [];
+    if (parts[1] !== "rajasthan") parts.splice(1, 0, "rajasthan");
+  }
   if (parts.length > 5 || parts.some(part => (part.match(/\p{L}/gu)?.length ?? 0) < 2 ||
     !/^[\p{L}\p{M}\p{N} .&'()\/-]+$/u.test(part))) return [];
   return parts;

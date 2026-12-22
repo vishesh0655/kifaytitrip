@@ -1,7 +1,43 @@
-import { countryFor } from "./places";
+import { countryFor, localMatch, locationParts } from "./places";
 import { permitChecklist } from "./permits";
 import { expect, it } from "vitest";
 import { railJourney, railLink, routeDetails } from "./routes";
+import { sleeperRates, udaipurItinerary, useSleeperPlan } from "./udaipur";
+import { initialPricing, priceTrip } from "../_shared/trip-pricing";
+import { validDraft } from "./review";
+
+it("matches both directions of the Rajasthan train without confusing Tripura or a feeder", () => {
+  const place = (s: string) => localMatch(locationParts(s), "place") ?? "";
+  for (const name of ["Udaipur", "Udaipur City", "Udaipur, Rajasthan", "UDZ", "Udaipur City (UDZ)", "उदयपुर, राजस्थान"]) {
+    const destination = place(name);
+    expect(railJourney(place("CDG"), destination, "", "place")).toContain("· 20990");
+    expect(railJourney(destination, place("Chandigarh Junction"), "", "place")).toContain("· 20989");
+  }
+  expect(railJourney("Chandigarh", "Udaipur, Tripura", "", "place")).toBe("");
+  expect(railJourney("Chandigarh", "Udaipur", "Delhi", "place")).toBe("");
+  expect(railJourney("Chandigarh", "Udaipur", "", "state")).toBe("");
+  expect(place("UDZ, Tripura")).toBe("");
+});
+
+it("limits the Sunday rail itinerary to compatible requests", () => {
+  const train = railJourney("Chandigarh", "Udaipur", "", "place");
+  const trip = { days: 5, budget: 10000, travellers: 2, style: "Budget" };
+  expect(useSleeperPlan(train, trip)).toBe(true);
+  expect(useSleeperPlan(train, { ...trip, days: 4 })).toBe(false);
+  for (const change of [{ transport: "bus" }, { notes: "include a boat trip" }, { customFare: 0 }, { stay: "friends" }]) {
+    expect(useSleeperPlan(train, { ...trip, preferences: { transport: "train", notes: "", ...change } })).toBe(false);
+  }
+  expect(useSleeperPlan(railJourney("Manali", "Udaipur", "", "place"), trip)).toBe(false);
+});
+
+it.each(["en", "hi", "hinglish"] as const)("delivers five checked days with both overnight legs in %s", language => {
+  const itinerary = udaipurItinerary(language);
+  const { costs, options } = priceTrip(initialPricing(sleeperRates, 2), 5, 2);
+  expect(validDraft({ ...itinerary, routes: { train: "20990" }, costs, options }, 5, true)).toBe(true);
+  expect(itinerary.days[0]!.stay).toContain("20990");
+  expect(itinerary.days[3]!.stay).toContain("20989");
+  expect(itinerary.days[4]!.stops[1]!.time).toBe("09:50");
+});
 
 it("only offers indexed rail endpoints in the requested direction", () => {
   expect(railLink("Delhi", "Chandigarh", "", "place")).toContain("New Delhi → Chandigarh");

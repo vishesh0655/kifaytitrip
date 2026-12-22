@@ -456,6 +456,12 @@ function Result({ input, plan: preview, restored, onEdit, fare, setFare, notes, 
         </Button>}
         {!stale && plan.summary && <p className="mt-3 text-sm leading-relaxed">{plan.summary}</p>}
         <h1 className="mt-2 font-display text-3xl md:text-4xl leading-tight">{plan.route.join(" → ")}</h1>
+        {transport === "train" && !!plan.pricing?.trainNights && plan.checks && (
+          <div className="mt-4 grid gap-2 rounded-2xl border border-primary/30 bg-secondary/60 p-4 text-sm leading-relaxed">
+            <p>{plan.checks.access}</p>
+            <a className="text-primary underline" href="https://www.irctc.co.in/nget/train-search" target="_blank" rel="noreferrer">{labels.checkTrains}</a>
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
           {[`${input.days} Days`, `${input.travellers} Travellers`, input.style].map((b) => (
             <span key={b} className="rounded-full border border-border bg-secondary px-3 py-1">{b}</span>

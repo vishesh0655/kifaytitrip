@@ -1,4 +1,4 @@
-import { priceTrip, vehicleCost, type Pricing } from "../../supabase/functions/_shared/trip-pricing";
+import { lodgingNights, priceTrip, vehicleCost, type Pricing } from "../../supabase/functions/_shared/trip-pricing";
 import type { MockPlan, TripInput } from "./mock-plan";
 import type { StayTier, TransportMode } from "./trip-tools";
 
@@ -7,6 +7,7 @@ export const paidStays = ["hostel", "homestay", "hotel", "resort", "tent"] as co
 export function withRates(plan: MockPlan, input: TripInput, edits: Partial<Pricing>): MockPlan {
   if (!plan.pricing) return plan;
   const pricing = { ...plan.pricing, ...edits };
+  if (edits.transport !== undefined) delete pricing.localTransit;
   for (const key of paidStays) {
     if (!Number.isFinite(pricing[key]) || pricing[key] < 1) pricing[key] = plan.pricing[key];
   }
@@ -35,6 +36,10 @@ export function spendingRows(
     add("tolls", v.tolls, v.count + " × " + money(mode === "car" ? p.carTolls : p.bikeTolls));
     add("parking", v.parking, v.count + " × " + money(mode === "car" ? p.carParking : p.bikeParking));
     add("transfers", v.transfers);
+  } else if (mode === "train" && p.localTransit && p.transport >= p.localTransit) {
+    const fare = (p.transport - p.localTransit) / 2;
+    add("train", Math.round(fare * travellers * 2), travellers + " × 2 × " + money(fare));
+    add("localTransit", Math.round(p.localTransit * travellers), travellers + " × " + money(p.localTransit));
   } else {
     const fare = mode === "bus" || mode === "flight" ? p[mode] : p.transport;
     add(mode, Math.round(fare * travellers), travellers + " × " + money(fare));
@@ -43,7 +48,7 @@ export function spendingRows(
     const units = stay === "hostel" || stay === "tent" ? travellers : Math.ceil(travellers / 2);
     add(stay, stay === "hotel" ? costs.stays : options[stay], stay === "friends" ? "" :
       units + " " + (stay === "hostel" || stay === "tent" ? labels["people"] : labels["rooms"]) +
-      " × " + (days - 1) + " " + labels["nights"] + " × " + money(p[stay]));
+      " × " + lodgingNights(p, days) + " " + labels["nights"] + " × " + money(p[stay]));
   }
   for (const key of ["breakfast", "lunch", "dinner", "snacks"] as const) {
     add(key, meals[key], travellers + " × " + days + " " + labels["days"] + " × " + money(p[key]));

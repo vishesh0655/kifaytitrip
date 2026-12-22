@@ -1,3 +1,4 @@
+import { lodgingNights } from "../../supabase/functions/_shared/trip-pricing";
 import { paidStays } from "@/lib/spending";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
@@ -192,7 +193,7 @@ export function BudgetAdjusterAndSplit({
 
         <div className="grid gap-1 text-sm" aria-live="polite">
           <p className="font-medium text-primary">{plan.routes?.[transport]}</p>
-          <p className="text-muted-foreground">{transport === "bus" && explicit ? labels.landHint : !plan.routes?.train ? labels.noTrain : transport === "train" ? (mixed ? labels.mixedNote : labels.railNote) : ""}</p>
+          <p className="text-muted-foreground">{transport === "bus" && explicit ? labels.landHint : !plan.routes?.train ? labels.noTrain : transport === "train" ? (mixed ? labels.mixedNote : plan.pricing?.trainNights ? labels.checkTrains : labels.railNote) : ""}</p>
           {(transport === "bus" || (mixed && transport === "train")) && /manali|dharamshala|मनाली|धर्मशाला/i.test(plan.route.join(" ")) &&
             <a className="underline" href="https://online.hrtchp.com/oprs-web/" target="_blank" rel="noreferrer">HRTC ↗</a>}
           {transport === "train" && (
@@ -203,7 +204,7 @@ export function BudgetAdjusterAndSplit({
           )}
         </div>
         {input.days === 1 ? <p className="text-sm">{labels.overnight}</p> : <div>
-          <p className="field-label">{labels.stays} · {labels.group} · {input.days - 1} {labels.spending.nights}</p>
+          <p className="field-label">{labels.stays} · {labels.group} · {lodgingNights(plan.pricing, input.days)} {labels.spending.nights}</p>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(STAY_LABELS) as StayTier[]).map((tier) => {
               if (tier === "friends" || !stayAvailable(plan, tier)) return null;

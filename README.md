@@ -19,7 +19,7 @@ Place lookup uses the [GeoNames Gazetteer](https://www.geonames.org/) via [citie
    Remove-Variable token,botCredential
    ```
 
-3. In a Supabase project you administer, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` under **Edge Functions → Secrets**. Keep the bot token there. Browser variables and the repository's tracked `.env` are public.
+3. In a Supabase project you administer, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` under **Edge Functions → Secrets**. Keep the bot token there. Browser variables are public. Leave local environment files out of version control.
 4. From this directory, deploy with `supabase functions deploy telegram-note --project-ref YOUR_PROJECT_REF` using a logged-in Supabase CLI. The function accepts anonymous submissions and sends them only to the configured chat.
 5. Under **GitHub → Settings → Secrets and variables → Actions → Variables**, set `VITE_TELEGRAM_NOTE_URL` to the deployed public function URL, typically `https://YOUR_PROJECT_REF.supabase.co/functions/v1/telegram-note`. Run **Publish Kifayati Trip** in GitHub Actions to rebuild the site.
 6. Submit a note from the published page and verify receipt in your Telegram chat. Telegram-mode submissions go directly to the configured chat. The legacy server-hosted inbox continues to operate on deployments without the URL.
@@ -49,6 +49,8 @@ With PHOTON_URL configured, the server checks directory misses for exact names v
 ### Rail coverage
 
 The through-train check uses paired endpoints from [Indian Railways Trains at a Glance 2026](https://rb.indianrailways.gov.in/uploads/directorate/coaching/TAG_2026/Train_Name_Index.pdf). Run `python scripts/build-rail.py Train_Name_Index.pdf` with pypdf installed. This conservative subset skips ambiguous wrapped rows and intermediate stations. Recheck column offsets when updating editions. It does not confirm current departures or seats.
+
+The five-day budget rail example uses [20990 from Chandigarh](https://erail.in/trains-between-stations/CDG/UDZ) on Sunday and [20989 from Udaipur City](https://erail.in/trains-between-stations/udaipur-city-UDZ/chandigarh-CDG) on Wednesday. This leaves two nights in Udaipur. The December 2026 planning estimates use ₹550 each way in sleeper class ([outbound](https://www.confirmtkt.com/trains/chandigarh-to-udaipur-train-tickets), [return](https://www.confirmtkt.com/trains/udaipur-to-chandigarh-train-tickets)), ₹1,100 per double room per night based on [budget lodging](https://www.makemytrip.com/hotels/nandini_paying_guest_house-details-udaipur.html), and editable allowances for meals, local transport and visits. Review the train schedule and [Rajasthan Tourism](https://tourism.rajasthan.gov.in/udaipur.html) before changing this itinerary. Check live prices and availability separately.
 
 ### Overland travel
 

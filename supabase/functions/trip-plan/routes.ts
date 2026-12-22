@@ -3,6 +3,7 @@ import rail from "./rail.json" with { type: "json" };
 
 // Only the endpoints printed in Trains at a Glance are evidence of a through train.
 const cities: Record<string, string> = {
+  "udaipur city": "udaipur", "udz": "udaipur", "cdg": "chandigarh",
   "margao": "madgaon", "goa": "madgaon",
   "new delhi": "delhi", "delhi cantt": "delhi", "delhi sarai rohilla": "delhi",
   "anand vihar (t)": "delhi", "h nizamuddin": "delhi", "hazrat nizamuddin": "delhi",
@@ -13,15 +14,21 @@ const cities: Record<string, string> = {
   "howrah": "kolkata", "sealdah": "kolkata", "secunderabad": "hyderabad",
 };
 function station(name: string) {
-  const key = name.toLowerCase().replaceAll(".", "").replace(/ jn$/, "").trim();
+  const [city, ...area] = name.toLowerCase().split(",").map(s => s.trim());
+  const key = city.replaceAll(".", "").replace(/ (?:jn|junction)$/, "");
+  if ((cities[key] ?? key) === "udaipur" && area.some(q => !["rajasthan", "udaipur", "india"].includes(q))) return "";
   return cities[key] ?? key;
 }
 
 export function railLink(origin: string, destination: string, stopover: string, scope: string) {
   if (!origin || stopover || scope !== "place") return "";
-  const [from, to] = [origin, destination].map(name => station(name.split(",")[0]));
-  if (from === to) return "";
+  const [from, to] = [origin, destination].map(station);
+  if (!from || !to || from === to) return "";
   for (const [a, b, number] of rail) {
+    if (number === "20989/20990") {
+      if (from === "chandigarh" && to === "udaipur") return "Chandigarh (CDG) → Udaipur City (UDZ) · 20990";
+      if (from === "udaipur" && to === "chandigarh") return "Udaipur City (UDZ) → Chandigarh (CDG) · 20989";
+    }
     if (station(a) === from && station(b) === to) return a + " → " + b + " · " + number;
     if (station(b) === from && station(a) === to) return b + " → " + a + " · " + number;
   }
@@ -44,10 +51,10 @@ export function railJourney(origin: string, destination: string, stopover: strin
   if (!origin || scope !== "place") return "";
   const direct = railLink(origin, destination, stopover, scope);
   if (direct) return direct;
-  const from = station(origin.split(",")[0]);
-  const to = station(destination.split(",")[0]);
-  const via = station(stopover.split(",")[0]);
-  if (from === to) return "";
+  const from = station(origin);
+  const to = station(destination);
+  const via = station(stopover);
+  if (!from || !to || (stopover && !via) || from === to) return "";
   for (const reverse of [false, true]) {
     const town = reverse ? from : to;
     const start = reverse ? to : from;

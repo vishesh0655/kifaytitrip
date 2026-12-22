@@ -32,7 +32,7 @@ export function Spending({ p, mode, stay, days, rows, base, buffer, onEdit, rese
   const { language } = useLanguage();
   const t = plannerCopy[language].spending;
   const vehicle = mode === "car" || mode === "bike";
-  const fields: [keyof Pricing, string][] = [];
+  const fields: [Exclude<keyof Pricing, "trainNights" | "localTransit">, string][] = [];
   if (vehicle) {
     fields.push(["outboundKm", t.outboundKm], ["returnKm", t.returnKm], ["localKm", t.localKm],
       ["fuelPrice", t.fuelPrice], mode === "car" ? ["cars", t.cars] : ["bikes", t.bikes],

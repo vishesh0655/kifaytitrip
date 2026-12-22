@@ -1,6 +1,6 @@
 import { minuteLimit, readJson, trustedOrigin } from "../_shared/request-guards.ts";
 import { acceptableRoute, matchesTransport, reviewReason, correction, applyReview, validDraft, reviewDraft, requestDraft } from "./review.ts";
-import { initialPricing, priceTrip, rateKeys } from "../_shared/trip-pricing.ts";
+import { initialPricing, priceTrip, rateKeys, type Rates } from "../_shared/trip-pricing.ts";
 import { z } from "npm:zod@4.6.7";
 import { tripKey, verifyGrant } from "../_shared/access.ts";
 import { grantSecretForMode } from "../_shared/checkout-settings.ts";
@@ -8,6 +8,7 @@ import { dayPeriods, scheduleIssue, type ScheduledDay } from "../_shared/schedul
 import { sealPlan, openPlan } from "./prepared.ts";
 import { permitChecklist } from "./permits.ts";
 import { railJourney, routeDetails } from "./routes.ts";
+import { sleeperRates, udaipurItinerary, udaipurRailWindow, useSleeperPlan } from "./udaipur.ts";
 import { mapLookup } from "./map.ts";
 import { suggestPlaces, countryFor, indianPlace, loadDirectory, localMatch, locationParts } from "./places.ts";
 
@@ -107,8 +108,6 @@ Deno.serve(async (request) => {
       return Response.json(await openPlan(body.prepared, await tripKey(trip), secret), { headers });
     } catch { return fail(400); }
   }
-  const key = Deno.env.get("GEMINI_API_KEY");
-  if (!key) return fail(503);
   if (!(verifiedRequest ? allowPaid : allowPlan)(request)) return fail(429);
   const full = verifiedRequest || prepare;
   const invalid: ("origin" | "destination" | "stopover")[] = [];
@@ -165,10 +164,35 @@ Deno.serve(async (request) => {
   schema.properties.checks = object({ access: text, seasonal: text });
   schema.required = Object.keys(schema.properties);
   const mode = trip.preferences?.transport;
+  const railWindow = udaipurRailWindow(train, trip.days);
+  if (useSleeperPlan(train, trip)) {
+    const rates = sleeperRates;
+    const { costs, options } = priceTrip(initialPricing(rates, trip.travellers), trip.days, trip.travellers);
+    const itinerary = udaipurItinerary(trip.language);
+    const routes = { train };
+    const checks = { ...itinerary.checks, permits: permitChecklist(locations.join(" "), trip.language),
+      locations: "Chandigarh · Udaipur, Rajasthan · India" };
+    const result = { ...itinerary, routes, checks, costs, options, rates,
+      days: itinerary.days.map(day => ({ ...day, ...dayPeriods(day) })) };
+    if (!validDraft(result, trip.days, true)) return withheld("incomplete");
+    if (!full) {
+      const days = result.days.slice(0, countDays).map(({ title, morning, afternoon, evening, tip }) =>
+        ({ title, morning, afternoon, evening, tip }));
+      return Response.json({ preview: true, base: costs.transport + costs.stays + costs.other,
+        days, costs, options, rates, routes, checks, spots: [] }, { headers });
+    }
+    if (prepare) return Response.json({ prepared: await sealPlan(result, await tripKey(trip), secret) }, { headers });
+    return Response.json(result, { headers });
+  }
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) return fail(503);
   // The indexed Madgaon–Chandigarh legs alone take over 62 hours round trip.
   if (mode === "train" && train.includes("12449/12450") && train.includes("🚌") && trip.days < 4) return withheld("schedule");
   const overland = !!mode && ["bus", "train", "car", "bike"].includes(mode);
   const instructions = [
+    train.endsWith("· 20990") || train.endsWith("· 20989") ?
+      "The Rajasthan train pair is 20990 Chandigarh to Udaipur City (Thu/Sun 11:20 to 05:25 next day) and 20989 Udaipur City to Chandigarh (Wed/Sat 16:05 to 09:50 next day). Check operation and tickets on IRCTC. Do not assume daily service. Use the right direction." : "",
+    railWindow && mode === "train" ? "Use Sunday 20990 outbound with arrival Monday morning, Monday and Tuesday hotel nights, Wednesday 20989 returning Thursday morning. No hotel charges for the two train nights. Plan a real activity or rest before boarding and stay aboard at intermediate stations. Do not add a night after arrival home." : "",
     overland ? "MANDATORY: the traveller selected " + mode + ". Only overland travel, both ways. No air travel, no airports, no air comparisons even in tips or access guidance. Leave routes.flight empty and rates.flight zero. Do not switch modes to fit the requested days. If impossible omit the selected route so this plan can be withheld." : "",
     mode === "bus" ? "Use ONLY buses for intercity travel, including multiple connecting long distance and overnight buses with realistic breaks. Name the bus changes. Never assume a single direct bus. No trains. Include bus travel explicitly in the schedule, routes.bus and costs." : "",
     mode === "train" ? "Follow this exact rail itinerary: " + train + ". Explicitly include the train and any connecting bus in the schedule and checks.access. Distinguish the rail station from the final town. Allow transfer time and state that train operating days and onward connections need checking." : "",
@@ -248,9 +272,12 @@ Deno.serve(async (request) => {
         return fail(502);
       }
       const plan = JSON.parse(candidate.content.parts.at(-1).text);
-      const rates = z.record(z.string(), z.number().int().min(0).max(1000000)).parse(plan.rates);
-      if (!rateKeys.every(key => key in rates)) return fail(502);
-      const pricing = initialPricing(plan.rates, trip.travellers);
+      const rawRates = z.record(z.string(), z.number().int().min(0).max(1000000)).parse(plan.rates);
+      if (!rateKeys.every(key => key in rawRates)) return fail(502);
+      const rates = Object.fromEntries(rateKeys.map(key => [key, rawRates[key]])) as Rates;
+      if (railWindow && mode === "train") rates.trainNights = 2;
+      plan.rates = rates;
+      const pricing = initialPricing(rates, trip.travellers);
       const { costs, options } = priceTrip(pricing, trip.days, trip.travellers);
       plan.costs = costs;
       plan.options = options;

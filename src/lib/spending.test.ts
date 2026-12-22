@@ -3,6 +3,7 @@ import { initialPricing, vehicleCost, priceTrip, type Rates } from "../../supaba
 import { buildMockPlan, type TripInput } from "./mock-plan";
 import { defaultTripOptions, stayAvailable, adjustPlanBudget, STAY_LABELS, TRANSPORT_LABELS, type StayTier, type TransportMode } from "./trip-tools";
 import { spendingRows, withRates } from "./spending";
+import { sleeperRates } from "../../supabase/functions/trip-plan/udaipur";
 
 const rates: Rates = {
   outboundKm: 550, returnKm: 530, localKm: 120, fuelPrice: 100, carTolls: 1200, carParking: 600,
@@ -13,6 +14,20 @@ const rates: Rates = {
 const input: TripInput = { origin: "Delhi", destination: "Manali", stopover: "", scope: "place", style: "Comfort",
   days: 5, travellers: 5, budget: 50000 };
 const p = initialPricing(rates, 5);
+
+it("charges only two room nights and reconciles the round trip, local travel, food and buffer", () => {
+  const trip = { ...input, origin: "Chandigarh", destination: "Udaipur", travellers: 2, budget: 10000 };
+  const raw = { ...buildMockPlan(trip), pricing: initialPricing(sleeperRates, trip.travellers), routes: { train: "20990" } };
+  const plan = withRates(raw, trip, {});
+  const totals = adjustPlanBudget(plan, "train", "hotel");
+  const rows = spendingRows(plan.pricing!, trip, "train", "hotel", {}, {});
+  expect(rows.map(row => row.amount)).toEqual([2200, 800, 2200, 600, 1000, 1000, 400, 400, 0]);
+  expect(rows.reduce((sum, r) => sum + r.amount, 0)).toBe(totals.base);
+  expect(totals).toMatchObject({ base: 8600, buffer: 1032, total: 9632 });
+  const changed = withRates(raw, trip, { hotel: 900, transport: 1200 });
+  expect(adjustPlanBudget(changed, "train", "hotel").base).toBe(7600);
+  expect(spendingRows(changed.pricing!, trip, "train", "hotel", {}, {}).some(r => r.key === "localTransit")).toBe(false);
+});
 
 it("charges for return and local driving, counts each vehicle and charges group transfers once", () => {
   expect(vehicleCost(p, "car")).toEqual({ count: 2, distance: 1200, litres: 200, fuel: 20000,
