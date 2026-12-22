@@ -86,7 +86,7 @@ const sections: {
     points: [
       {
         head: "Functional Local Storage",
-        body: "Your browser saves a signed order reference for each live checkout so you can reopen the trip on this device. We recheck the payment with Razorpay before restoring access. We keep the itinerary in this tab for refreshes. Clearing site data removes these references and can prevent recovery. We do not store your card details or UPI PIN.",
+        body: "Before checkout, your browser stores an encrypted copy of the itinerary. It also saves a signed reference for each live order and the trip inputs for up to five recent searches and five purchases. We recheck payment with Razorpay before restoring access. Once unlocked, the itinerary is cached in this tab. Clearing recent trips removes the lists of trip inputs. Clearing site data also removes the order references and encrypted plans and can prevent recovery. We do not store your card details or UPI PIN.",
       },
       {
         head: "Third-Party Analytics",

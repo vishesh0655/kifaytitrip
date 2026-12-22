@@ -1,6 +1,7 @@
 import { initialPricing, rateKeys, type Rates } from "../../supabase/functions/_shared/trip-pricing";
+import { validSchedule } from "../../supabase/functions/_shared/schedule";
 import type { TransportMode, StayTier } from "./trip-tools";
-import type { Grant } from "./trip-unlock";
+import { tripKey, type Grant } from "./trip-unlock";
 import { z } from "zod";
 import type { Language } from "./language";
 import { CONTINGENCY_RATE, type TripInput, type TravelChecks } from "./mock-plan";
@@ -31,27 +32,58 @@ const responseSchema = z.object({
   spots: z.array(z.object({ name: text, why: text, bestTime: text })).length(3),
   food: z.array(text).min(3).max(4),
   days: z.array(z.object({
-    title: text, morning: text, afternoon: text, evening: text, stay: text, tip: text,
+    title: text, morning: z.string(), afternoon: z.string(), evening: z.string(), stay: text, tip: text,
+    day: z.number().int().positive(), meal: text,
+    stops: z.array(z.object({ time: text, place: text, activity: text })).min(3).max(6),
   })),
 });
 
+export type TripPreferences = {
+  transport?: TransportMode; customFare?: number; stay?: StayTier; passportCountry?: string; month?: string; notes: string;
+};
+
+const preparedKey = (trip: string) => "kt.prepared.v1." + trip;
+
+export async function prepareItinerary(input: TripInput, language: Language, preferences: TripPreferences) {
+  const response = await fetch(endpoint, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...input, language, preferences, prepare: true }),
+    signal: AbortSignal.timeout(108000),
+  });
+  if (response.status === 409) throw new PlanWithheld((await response.json()).reason);
+  if (!response.ok) throw new Error("Preparation failed");
+  const { prepared } = z.object({ prepared: z.string().min(64).max(250000) }).parse(await response.json());
+  const key = preparedKey(await tripKey(input));
+  localStorage.setItem(key, prepared);
+  if (localStorage.getItem(key) !== prepared) throw new Error("Unable to save itinerary");
+}
+
 export async function generateTripPlan(input: TripInput, language: Language, grant?: Grant,
-  preferences?: { transport?: TransportMode; customFare?: number; stay?: StayTier; passportCountry?: string; month?: string; notes: string },
-  restoring = false) {
+  preferences?: TripPreferences, restoring = false, usePrepared = false) {
   // Reuse the exact itinerary in this tab only after the server rechecked the order.
-  const cacheKey = "kt.plan.v1." + grant?.trip + "." + language;
+  const cacheKey = "kt.plan.v2." + grant?.trip + "." + language;
   if (restoring && grant) {
     try {
       const cached = sessionStorage.getItem(cacheKey);
       if (cached) return fullPlan(input, responseSchema.parse(JSON.parse(cached)));
     } catch { /* Regenerate if storage is unavailable or corrupt. */ }
   }
-  const response = await fetch(endpoint, {
+  let prepared: string | null = null;
+  if (grant && (restoring || usePrepared)) {
+    try { prepared = localStorage.getItem(preparedKey(grant.trip)); } catch { /* Generate with the verified grant. */ }
+  }
+  const request = () => fetch(prepared ? endpoint + "/deliver" : endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...input, language, grant, preferences }),
+    body: JSON.stringify({ ...input, language, grant, preferences, ...(prepared ? { prepared } : {}) }),
     signal: AbortSignal.timeout(108000),
   });
+  let response = await request();
+  if (prepared && grant && response.status === 400) {
+    // A damaged local copy cannot authorize a plan. The grant is still checked on regeneration.
+    prepared = null;
+    response = await request();
+  }
   if (response.status === 422) {
     const fields = z.array(z.enum(["origin", "destination", "stopover"])).nonempty();
     const payload = await response.json();
@@ -91,13 +123,16 @@ export async function generateTripPlan(input: TripInput, language: Language, gra
   const result = responseSchema.parse(payload);
   const plan = fullPlan(input, result);
   try { sessionStorage.setItem(cacheKey, JSON.stringify(result)); } catch { /* Rebuild from the verified order. */ }
+  if (!prepared) {
+    try { localStorage.removeItem(preparedKey(grant.trip)); } catch { /* Storage unavailable */ }
+  }
   return plan;
 }
 
 function fullPlan(input: TripInput, result: z.infer<typeof responseSchema>) {
   const { stays, transport, food, activities, permits } = result.costs;
   const base = stays + transport + food + activities + permits;
-  if (!base || result.days.length !== input.days) throw new Error("Incomplete trip plan");
+  if (!base || !validSchedule(result.days, input.days)) throw new Error("Incomplete trip plan");
   const buffer = Math.round(base * CONTINGENCY_RATE);
   const total = base + buffer;
   const perDay = Math.round(total / input.days);

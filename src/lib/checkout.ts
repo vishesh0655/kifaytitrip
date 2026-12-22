@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { tripKey, type Grant } from "./trip-unlock";
 import type { TripInput } from "./mock-plan";
+import { readPurchasedTrips, savePurchasedTrip } from "./trip-tools";
 
 export const api = import.meta.env.MODE === "pages" || import.meta.env["VITE_USE_HOSTED_CHECKOUT"] === "true"
   ? "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/razorpay"
@@ -38,6 +39,17 @@ export function forgetOpenTrip() {
   try { sessionStorage.removeItem(current); } catch { /* Storage disabled */ }
 }
 
+export async function tripsWithOrders(trips: TripInput[]) {
+  const saved = new Map<string, TripInput>();
+  for (const input of [...readPurchasedTrips(), ...trips]) {
+    try {
+      const trip = await tripKey(input);
+      if (localStorage.getItem(key(trip, "starter")) || localStorage.getItem(key(trip, "vip"))) saved.set(trip, input);
+    } catch { /* Allow the normal planner when storage is blocked. */ }
+  }
+  return [...saved.values()];
+}
+
 export async function openTripOnReload(trips: TripInput[]) {
   try {
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
@@ -60,6 +72,7 @@ export async function restorePurchase(input: TripInput): Promise<Grant | undefin
     if (result.ok === true && result.verified === false) continue;
     const { grant } = verifiedSchema.parse(result);
     if (grant.trip !== trip || grant.tier !== tier) throw new Error("Grant mismatch");
+    savePurchasedTrip(input);
     try { sessionStorage.setItem(current, trip); } catch { /* Reopen via recent trips. */ }
     return grant;
   }

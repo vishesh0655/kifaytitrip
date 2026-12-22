@@ -7,6 +7,8 @@ import {
   getPackingItems,
   readPackedSet,
   readRecentTrips,
+  readPurchasedTrips,
+  savePurchasedTrip,
   clearRecentTrips,
   savePackedSet,
   saveRecentTrip,
@@ -109,6 +111,20 @@ describe("trip tools", () => {
   it("persists packed checklist items per destination", () => {
     savePackedSet("Manali", ["Power bank & charging cables"]);
     expect(readPackedSet("manali ")).toEqual(["Power bank & charging cables"]);
+  });
+
+  it("retains the paid inputs when later quotes change or displace a recent trip", () => {
+    saveRecentTrip(sampleInput);
+    savePurchasedTrip(sampleInput);
+    const changed = { ...sampleInput, travellers: 2 };
+    saveRecentTrip(changed);
+    saveRecentTrip(changed);
+    expect(readRecentTrips()).toEqual([changed, sampleInput]);
+    for (let budget = 1; budget <= 6; budget++) saveRecentTrip({ ...sampleInput, budget });
+    expect(readRecentTrips()).not.toContainEqual(sampleInput);
+    expect(readPurchasedTrips()).toEqual([sampleInput]);
+    clearRecentTrips();
+    expect(readPurchasedTrips()).toEqual([]);
   });
 
   it("deduplicates and caps recent trips at 5", () => {

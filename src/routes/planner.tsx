@@ -15,7 +15,8 @@ import { StaySuggestions } from "@/components/StaySuggestions";
 import { RouteTimeline } from "@/components/RouteTimeline";
 import { BudgetAdjusterAndSplit, PackingChecklist, RouteModeStrip } from "@/components/TripEnhancements";
 import { PDF_UPGRADE_PRICE, type Grant, UNLOCK_PRICES, type UnlockPlan } from "@/lib/trip-unlock";
-import { forgetOpenTrip, openTripOnReload, restorePurchase } from "@/lib/checkout";
+import { forgetOpenTrip, openTripOnReload, restorePurchase, tripsWithOrders } from "@/lib/checkout";
+import { DailySchedule } from "@/components/DailySchedule";
 import { adjustPlanBudget, defaultTripOptions, stayAvailable, clearRecentTrips, readRecentTrips, saveRecentTrip, type StayTier, type TransportMode } from "@/lib/trip-tools";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -23,7 +24,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { Button } from "@/components/ui/button";
 import { TRAVEL_STYLES, whatsappSummary, type MockPlan, type Scope, type TravelStyle, type TripInput } from "@/lib/mock-plan";
 import { plannerSearch } from "@/lib/planner-search";
-import { generateTripPlan, PlanWithheld, UnknownPlace } from "@/lib/trip-planner";
+import { generateTripPlan, prepareItinerary, PlanWithheld, UnknownPlace } from "@/lib/trip-planner";
 import { plannerCopy, useLanguage } from "@/lib/language";
 
 export const Route = createFileRoute("/planner")({
@@ -86,6 +87,13 @@ function Planner() {
   }, [errors]);
   const [result, setResult] = useState<{ input: TripInput; plan: MockPlan; restored: Grant | undefined } | null>(null);
   const [recentTrips, setRecentTrips] = useState<TripInput[]>([]);
+  const [orders, setOrders] = useState<TripInput[]>([]);
+  const [retryTrip, setRetryTrip] = useState<TripInput | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (!result) void tripsWithOrders(recentTrips).then(trips => { if (active) setOrders(trips); });
+    return () => { active = false; };
+  }, [recentTrips, result]);
   const set = (k: keyof typeof form, v: string) => {
     setForm(f => ({ ...f, [k]: v }));
     if (k === "scope") setSuggestions({});
@@ -129,6 +137,7 @@ function Planner() {
       return;
     }
     setErrors({});
+    setRetryTrip(null);
     setSuggestions({});
     setGenerating(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -137,6 +146,7 @@ function Planner() {
       restored = await restorePurchase(input);
     } catch {
       setErrors({ route: labels.checkout.recovery });
+      setRetryTrip(input);
       setGenerating(false);
       return;
     }
@@ -148,7 +158,10 @@ function Planner() {
       setRecentTrips(saveRecentTrip(input));
       setResult({ input, plan, restored });
     } catch (error) {
-      if (error instanceof UnknownPlace) {
+      if (restored) {
+        setRetryTrip(input);
+        setErrors({ route: labels.verifiedRetry + (error instanceof PlanWithheld ? " " + reviewMessage(error, labels) : "") });
+      } else if (error instanceof UnknownPlace) {
         setSuggestions(error.suggestions);
         setErrors(Object.fromEntries(error.fields.map(field => [field, plannerCopy[language].invalidPlace])));
       } else {
@@ -201,6 +214,19 @@ function Planner() {
             <span className="chip hidden-phone">{t.tripPlanner}</span>
             <h1 className="mt-6 font-display text-5xl md:text-6xl leading-[0.95]">{plannerCopy[language].heading}</h1>
             <p className="hidden-phone mt-4 text-muted-foreground text-lg">{plannerCopy[language].intro}</p>
+            {(retryTrip || orders.length > 0) && (
+              <div className="ticket mt-5 grid gap-2 p-4">
+                <h2 className="font-display text-lg">{labels.schedule.restore}</h2>
+                {retryTrip && <p role="alert" className="text-sm">{errors["route"]}</p>}
+                {(retryTrip ? [retryTrip] : orders).map((trip, i) =>
+                  <Button key={i} type="button" variant="outline" onClick={() => loadRecent(trip)}
+                    className="h-auto min-h-12 justify-start whitespace-normal text-left">
+                    <History /><span>{[trip.origin, trip.stopover, trip.destination].filter(Boolean).join(" → ")} · {trip.days} {labels.form.days}
+                      <span className="block text-xs text-muted-foreground">{trip.travellers} {labels.spending.people} · {inr(trip.budget)} · {trip.style}</span>
+                    </span>
+                  </Button>)}
+              </div>
+            )}
             {recentTrips.length > 0 && (
               <PhoneSection title={labels.form.recent}>
               <div className="mt-6 flex flex-wrap items-center gap-2">
@@ -225,7 +251,7 @@ function Planner() {
               </PhoneSection>
             )}
             <form noValidate onSubmit={submit} className="trip-form ticket mt-8 p-5 md:p-8 grid gap-5">
-              <Err k="route" />
+              {!retryTrip && <Err k="route" />}
               <div role="radiogroup" aria-label={labels.form.scope}
                 onKeyDown={event => {
                   const step = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 :
@@ -353,6 +379,15 @@ function Result({ input, plan: preview, restored, onEdit, fare, setFare, notes, 
   const [month, setMonth] = useState("");
   const [updating, setUpdating] = useState(false);
   const [pendingGrant, setPendingGrant] = useState<Grant | null>(null);
+  useEffect(() => {
+    if (!grant && !pendingGrant) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(pendingGrant ? "retry-itinerary" : "paid-itinerary");
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [grant, pendingGrant]);
   const [failure, setFailure] = useState("");
   const defaults = defaultTripOptions(original, input.style);
   const transport = chosenTransport && plan.routes?.[chosenTransport] ? chosenTransport : defaults.transport;
@@ -371,7 +406,7 @@ function Result({ input, plan: preview, restored, onEdit, fare, setFare, notes, 
     setUpdating(true);
     setFailure("");
     try {
-      const next = await generateTripPlan(input, language, pendingGrant ?? grant ?? undefined, preferences);
+      const next = await generateTripPlan(input, language, pendingGrant ?? grant ?? undefined, preferences, false, !!pendingGrant && selection === applied);
       if (pendingGrant) {
         setGrant(pendingGrant);
         setPendingGrant(null);
@@ -390,9 +425,10 @@ function Result({ input, plan: preview, restored, onEdit, fare, setFare, notes, 
   async function unlock(proof: Grant) {
     if (!grant) {
       try {
-        const next = await generateTripPlan(input, language, proof, preferences);
+        const next = await generateTripPlan(input, language, proof, preferences, false, true);
         setPlan(next);
-      } catch {
+      } catch (error) {
+        setFailure(error instanceof PlanWithheld ? reviewMessage(error, labels) : labels.verifiedRetry);
         setPendingGrant(proof);
         return;
       }
@@ -414,7 +450,10 @@ function Result({ input, plan: preview, restored, onEdit, fare, setFare, notes, 
       className="trip-result grid gap-8"
     >
       <div className="ticket p-5 md:p-7">
-        <p role="status" className="text-sm text-primary">{plan.summary ? plannerCopy[language].generated : plannerCopy[language].previewOnly}</p>
+        <p role="status" className="text-sm text-primary">{pendingGrant ? labels.verifiedRetry : plan.summary ? labels.generated : labels.previewOnly}</p>
+        {pendingGrant && <Button id="retry-itinerary" className="mt-3 scroll-mt-44" disabled={updating} onClick={updateItinerary}>
+          {updating ? labels.refreshingTrip : labels.schedule.retry}
+        </Button>}
         {!stale && plan.summary && <p className="mt-3 text-sm leading-relaxed">{plan.summary}</p>}
         <h1 className="mt-2 font-display text-3xl md:text-4xl leading-tight">{plan.route.join(" → ")}</h1>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
@@ -435,7 +474,7 @@ function Result({ input, plan: preview, restored, onEdit, fare, setFare, notes, 
       </div>
 
       <fieldset disabled={updating} aria-busy={updating} className="min-w-0">
-      <Unlockable stale={stale} grant={grant} unlock={unlock} input={input}
+      <Unlockable stale={stale} grant={grant} unlock={unlock} input={input} prepare={() => prepareItinerary(input, language, preferences)}
         plan={{ ...plan, ...adjusted, expenses, perDay, dayList: plan.dayList.map(d => ({ ...d, spend: perDay })) }} onEdit={onEdit}>
         <PhoneSection title={labels.compare} hint={[choices[transport], input.days > 1 && choices[stay]].filter(Boolean).join(" · ")}>
         <div className="ticket liquid-glass p-5">
@@ -527,7 +566,9 @@ function printPdf(input: TripInput, plan: MockPlan) {
 <h1>${esc(plan.route.join(" → "))}</h1><p>${input.days} days · ${input.travellers} travellers · ${esc(input.style)}</p>
 <h2>Travel costs</h2><table>${plan.expenses.map((e) => `<tr><td>${esc(e.label)}</td><td>${inr(e.amount)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td><b>${inr(plan.total)}</b></td></tr></table>
 <p>${esc(plan.checks ? [plan.checks.access, plan.checks.permits, plan.checks.seasonal].join(" ") : "")}</p>
-<h2>Itinerary</h2>${plan.dayList.map((d) => `<div class="day"><b>Day ${d.day}: ${esc(d.title)}</b><br>Morning: ${esc(d.morning)}<br>Afternoon: ${esc(d.afternoon)}<br>Evening: ${esc(d.evening)}<br>~${inr(d.spend)}/day · <a href="${mapLink(where)}">Map</a></div>`).join("")}
+<h2>Itinerary</h2><p>Suggested local times. Confirm departures and opening hours.</p>${plan.dayList.map(d => `<div class="day"><b>Day ${d.day} · ${esc(d.title)}</b>
+${d.stops?.map(s => `<p>${esc(s.time)} · <a href="${mapLink(s.place)}">${esc(s.place)}</a> — ${esc(s.activity)}</p>`).join("") ?? [d.morning, d.afternoon, d.evening].map(esc).join("<br>")}
+<p>Food · ${esc(d.meal ?? "")}<br>${d.day === input.days ? "Trip ends" : "Overnight"} · ${esc(d.stay ?? "")}<br>Tip · ${esc(d.tip)}</p></div>`).join("")}
 <h2>Local food spots</h2><ul>${(plan.food ?? []).map((f) => `<li>${esc(f)} – <a href="${mapLink(`${f} ${where}`)}">Map</a></li>`).join("")}</ul>
 <script>window.onload=()=>window.print()</script></body></html>`;
   const w = window.open("", "_blank");
@@ -537,8 +578,9 @@ function printPdf(input: TripInput, plan: MockPlan) {
   w.document.close();
 }
 
-function Unlockable({ input, plan, onEdit, children, grant, unlock, stale }: {
+function Unlockable({ input, plan, onEdit, children, grant, unlock, stale, prepare }: {
   stale: boolean;
+  prepare: () => Promise<void>;
   grant: Grant | null;
   unlock: (grant: Grant) => Promise<void>;
   input: TripInput;
@@ -577,24 +619,27 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock, stale }: {
 
   const open = (p: UnlockPlan) => setCheckout({ plan: p, amount: UNLOCK_PRICES[p] });
   async function verified(proof: Grant) {
-    if (!checkout || proof.tier !== checkout.plan) throw new Error("Unexpected tier");
+    if (!checkout) throw new Error("Unexpected checkout");
     await unlock(proof);
     setCheckout(null);
 
   }
 
 
-  if (stale) return <div className="unlock-zone grid gap-8">{children}<Button variant="outline" onClick={onEdit}>{labels.edit}</Button></div>;
+  if (stale) return <div className="unlock-zone grid gap-8">{children}
+    {grant && <><p role="status">{labels.schedule.previous}</p><DailySchedule days={plan.dayList} /></>}
+    <Button variant="outline" onClick={onEdit}>{labels.edit}</Button></div>;
   return (
     <div className="unlock-zone grid gap-8">
+      {unlocked && <DailySchedule days={plan.dayList} />}
       {children}
-      <div>
+      {!unlocked && <div>
         <h2 className="section-title">
-          {unlocked ? labels.full : input.days === 1 ? labels.halfDay : labels.previewDays
+          {input.days === 1 ? labels.halfDay : labels.previewDays
             .replace("{shown}", String(plan.dayList.length)).replace("{total}", String(input.days))}
         </h2>
         <RouteTimeline>{plan.dayList.map((d) => <DayCard key={d.day} d={d} where={where} />)}</RouteTimeline>
-      </div>
+      </div>}
       {input.days > 1 && <PhoneSection title={labels.lodging.title}><StaySuggestions input={input} /></PhoneSection>}
       {!unlocked && (
         <div className="unlock-bar p-5 md:p-6">
@@ -618,7 +663,7 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock, stale }: {
       {unlocked && (
         <div className="grid gap-8">
           <div>
-            <h2 className="section-title">Local food spots</h2>
+            <h2 className="section-title">{labels.schedule.food}</h2>
             <ul className="grid gap-3 sm:grid-cols-2">
               {(plan.food ?? []).map((f) => (
                 <li key={f} className="ticket p-4 text-sm flex justify-between gap-3">
@@ -653,6 +698,7 @@ function Unlockable({ input, plan, onEdit, children, grant, unlock, stale }: {
       </div>
 
       <UnlockCheckout
+        prepare={prepare}
         open={!!checkout}
         plan={checkout?.plan ?? null}
         amount={checkout?.amount ?? 0}

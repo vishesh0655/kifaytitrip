@@ -1,4 +1,5 @@
 import type { Pricing } from "../../supabase/functions/_shared/trip-pricing";
+import type { Stop } from "../../supabase/functions/_shared/schedule";
 // Instant, offline trip plan built from structured templates — never calls an API,
 // so the result view can always render.
 export const TRAVEL_STYLES = ["Very Tight Budget", "Budget", "Comfort", "Luxury", "Adventure", "Family", "Spiritual"] as const;
@@ -62,7 +63,8 @@ export type MockPlan = {
   buffer: number;
   total: number;
   perDay: number;
-  dayList: { day: number; title: string; morning: string; afternoon: string; evening: string; spend: number; tip: string }[];
+  dayList: { day: number; title: string; morning: string; afternoon: string; evening: string; spend: number; tip: string;
+    stops?: Stop[]; meal?: string; stay?: string }[];
 };
 
 export function buildMockPlan(i: TripInput): MockPlan {
@@ -113,7 +115,13 @@ export function whatsappSummary(i: TripInput, p: MockPlan): string {
     `*Total: ${inr(p.total)}* (your budget ${inr(i.budget)})`,
     "",
     "*Itinerary*",
-    ...p.dayList.map((d) => `• Day ${d.day}: ${d.title}\n🌅 ${d.morning}\n☀️ ${d.afternoon}\n🌙 ${d.evening}\n💡 ${d.tip}`),
+    ...p.dayList.flatMap(d => [
+      `• Day ${d.day} · ${d.title}`,
+      ...(d.stops?.map(s => `${s.time} · ${s.place} — ${s.activity}`) ?? [d.morning, d.afternoon, d.evening]),
+      ...(d.meal ? ["🍽 " + d.meal] : []),
+      ...(d.stay ? [(d.day === i.days ? "🏁 " : "🛏 ") + d.stay] : []),
+      "💡 " + d.tip, "",
+    ]),
     ...(p.food?.length ? ["", "*Local food*", ...p.food] : []),
   ].join("\n");
 }

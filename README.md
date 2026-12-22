@@ -60,7 +60,9 @@ For local tests use Node 22.13+, run `npm ci`, copy `.env.example` to `.env` and
 
 Both static sites get the public key ID at runtime from the Supabase `razorpay/checkout-config` function. Their builds need no payment credentials. The server sets the price in paise and signs the order, trip, tier, upgrade and origin. Verification checks this proof, the Razorpay signature, the paid order and the captured, unrefunded payment before issuing access. If confirmation is delayed, use **Check payment again** in the same dialog.
 
-Live checkout saves a signed order reference in this browser before opening Razorpay. When the customer reloads the page or reopens the same trip, `restore-order` validates the reference and fetches the order and its payments from Razorpay before issuing access. The itinerary is cached in the current tab. Another device or a browser with cleared site data cannot recover the order automatically.
+Before creating a new order, the planner prepares and checks the entire itinerary. The browser saves the encrypted result and a signed order reference before opening live checkout. After verification, `trip-plan/deliver` checks the grant for the exact trip and opens that copy. A failed preparation stops checkout. The sharing upgrade uses the existing itinerary.
+
+For a missing paid itinerary, reopen the planner in the original browser and select the trip under **Check a previous purchase**. The browser keeps separate lists for five recent searches and five purchases. The `restore-order` endpoint checks the signed reference and Razorpay payment again. Older purchases without a prepared copy can generate a plan using the verified grant. If delivery fails, retry loading the itinerary without placing a second order. Clearing site data or changing devices prevents automatic recovery.
 
 ### Hosted checkout
 

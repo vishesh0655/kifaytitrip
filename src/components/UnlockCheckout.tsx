@@ -5,7 +5,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { PLAN_NAMES, type Grant, type UnlockPlan, tripKey } from "@/lib/trip-unlock";
 import { plannerCopy, useLanguage } from "@/lib/language";
-import { api, post, rememberOrder, verifiedSchema } from "@/lib/checkout";
+import { api, post, rememberOrder, restorePurchase, verifiedSchema } from "@/lib/checkout";
+import type { TripInput } from "@/lib/mock-plan";
+import { savePurchasedTrip } from "@/lib/trip-tools";
+import { PlanWithheld } from "@/lib/trip-planner";
 import { z } from "zod";
 
 const configSchema = z.object({
@@ -74,20 +77,22 @@ type UnlockCheckoutProps = {
   open: boolean;
   plan: UnlockPlan | null;
   amount: number;
-  input: Parameters<typeof tripKey>[0];
+  input: TripInput;
+  prepare: () => Promise<void>;
   previous: Grant | null;
   upgrade?: boolean;
   onClose: () => void;
   onVerified: (grant: Grant) => Promise<void>;
 };
 
-export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = false, onClose, onVerified }: UnlockCheckoutProps) {
+export function UnlockCheckout({ open, plan, amount, input, prepare, previous, upgrade = false, onClose, onVerified }: UnlockCheckoutProps) {
   const { language } = useLanguage();
   const labels = plannerCopy[language];
   const copy = labels.checkout;
   const [publicKey, setPublicKey] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [loading, setLoading] = useState(false);
+  const [stage, setStage] = useState<"preparing" | "delivering" | "">("");
   const [rzpOpen, setRzpOpen] = useState(false);
   const [error, setError] = useState("");
 
@@ -96,6 +101,7 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
     let active = true;
     setPublicKey("");
     setError("");
+    setStage("");
     setLoading(false);
     setRzpOpen(false);
     // The server chooses the mode. Never show a test notice for a live order.
@@ -116,12 +122,15 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
         throw new Error("Purchase mismatch");
       const { grant } = verifiedSchema.parse(await post("verify-payment", receipt));
       if (grant.trip !== receipt.trip || grant.tier !== plan) throw new Error("Grant mismatch");
+      if (publicKey.startsWith("rzp_live_")) savePurchasedTrip(input);
+      setStage("delivering");
       await onVerified(grant);
       setConfirmation(null);
     } catch {
       setError(copy.verify);
       toast.error(copy.verify);
     } finally {
+      setStage("");
       setRzpOpen(false);
       setLoading(false);
     }
@@ -133,7 +142,31 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
     if (!publicKey) return;
     setError("");
     setLoading(true);
-
+    try {
+      const existing = await restorePurchase(input);
+      if (existing && (!upgrade || existing.tier === "vip")) {
+        setStage("delivering");
+        await onVerified(existing);
+        setLoading(false);
+        return;
+      }
+    } catch {
+      setError(copy.recovery);
+      setLoading(false);
+      return;
+    }
+    if (!upgrade) {
+      setStage("preparing");
+      try {
+        await prepare();
+      } catch (reason) {
+        setError(reason instanceof PlanWithheld ? labels.schedule.revise : labels.schedule.notReady);
+        setLoading(false);
+        return;
+      } finally {
+        setStage("");
+      }
+    }
     try {
       const purchase = {
         plan, upgrade, trip: await tripKey(input), amount: amount * 100, currency: "INR",
@@ -247,10 +280,11 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
           onClick={() => void startRazorpayCheckout()}
           className="unlock-cta h-12 text-base"
         >
-          {loading ? <><Loader2 className="animate-spin" />{retry ? copy.checking : copy.opening}</>
+          {loading ? <><Loader2 className="animate-spin" />{stage === "preparing" ? labels.schedule.preparing : stage === "delivering" ? labels.schedule.retry : retry ? copy.checking : copy.opening}</>
             : retry ? <><ShieldCheck />{copy.recheck}</>
             : <><Smartphone />{copy.pay.replace("{amount}", String(amount))}</>}
         </Button>
+        {stage && <p role="status" className="text-sm text-center">{stage === "preparing" ? labels.schedule.beforePay : labels.schedule.building}</p>}
       </DialogContent>
     </Dialog>
   );

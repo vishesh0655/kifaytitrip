@@ -161,36 +161,46 @@ export function savePackedSet(destination: string, items: string[]): void {
 }
 
 const RECENT_TRIPS_KEY = "kifayti_recent_trips_v1";
+const PURCHASED_TRIPS_KEY = "kt.purchased-trips.v1";
 
 export function clearRecentTrips() {
-  try { localStorage.removeItem(RECENT_TRIPS_KEY); } catch { /* Storage is unavailable. */ }
+  try {
+    localStorage.removeItem(RECENT_TRIPS_KEY);
+    localStorage.removeItem(PURCHASED_TRIPS_KEY);
+  } catch { /* Storage is unavailable. */ }
 }
 
-export function readRecentTrips(): TripInput[] {
+function readTrips(key: string): TripInput[] {
   try {
-    const raw = localStorage.getItem(RECENT_TRIPS_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as TripInput[]).slice(0, 5) : [];
+    return Array.isArray(parsed) ? parsed.filter(t => t && typeof t.origin === "string" &&
+      typeof t.destination === "string" && typeof t.stopover === "string" && typeof t.style === "string" &&
+      typeof t.scope === "string" && Number.isInteger(t.days) && Number.isInteger(t.travellers) &&
+      Number.isFinite(t.budget)).slice(0, 5) : [];
   } catch {
     return [];
   }
 }
 
-export function saveRecentTrip(input: TripInput): TripInput[] {
-  const existing = readRecentTrips().filter(
-    (t) =>
-      !(
-        t.destination.trim().toLowerCase() === input.destination.trim().toLowerCase() &&
-        t.origin.trim().toLowerCase() === input.origin.trim().toLowerCase() &&
-        t.days === input.days
-      ),
-  );
+// Keep the exact inputs used by tripKey. Even a change of budget makes a different trip.
+function saveTrip(key: string, input: TripInput): TripInput[] {
+  const existing = readTrips(key).filter(t =>
+    t.scope !== input.scope || t.destination !== input.destination || t.origin !== input.origin ||
+    t.stopover !== input.stopover || t.days !== input.days || t.travellers !== input.travellers ||
+    t.budget !== input.budget || t.style !== input.style);
   const next = [input, ...existing].slice(0, 5);
   try {
-    localStorage.setItem(RECENT_TRIPS_KEY, JSON.stringify(next));
+    localStorage.setItem(key, JSON.stringify(next));
   } catch {
     // ignore storage errors
   }
   return next;
 }
+
+export const readRecentTrips = () => readTrips(RECENT_TRIPS_KEY);
+export const saveRecentTrip = (trip: TripInput) => saveTrip(RECENT_TRIPS_KEY, trip);
+// This is just an index for finding a receipt. Access still needs server verification.
+export const readPurchasedTrips = () => readTrips(PURCHASED_TRIPS_KEY);
+export const savePurchasedTrip = (trip: TripInput) => saveTrip(PURCHASED_TRIPS_KEY, trip);

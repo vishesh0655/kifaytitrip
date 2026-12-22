@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { matchesTransport, correction, validDraft, applyReview, acceptableRoute, reviewDraft } from "./review";
+import { matchesTransport, correction, validDraft, applyReview, acceptableRoute, reviewDraft, requestDraft } from "./review";
 
 function draft() {
   const day = { title: "Old town", morning: "Walk through the market", afternoon: "Museum visit", evening: "Evening walk", tip: "Check opening hours" };
@@ -42,6 +42,23 @@ it("never silently substitutes an unsupported selected mode or stay", () => {
   }
 });
 
+it("retries temporary outages within the deadline and respects rate limits", async () => {
+  vi.useFakeTimers();
+  try {
+    const generate = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 502 })).mockResolvedValue(new Response());
+    const pending = requestDraft(generate, Date.now() + 60000);
+    await vi.runAllTimersAsync();
+    expect((await pending).ok).toBe(true);
+    expect(generate).toHaveBeenCalledTimes(3);
+    generate.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    expect((await requestDraft(generate, Date.now() + 500)).status).toBe(503);
+    generate.mockResolvedValueOnce(new Response(null, { status: 429 }));
+    expect((await requestDraft(generate, Date.now() + 60000)).status).toBe(429);
+    expect(generate).toHaveBeenCalledTimes(5);
+  } finally { vi.useRealTimers(); }
+});
+
 it("does not accept an interrupted review", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ candidates: [{ finishReason: "MAX_TOKENS" }] })));
   try {
@@ -65,7 +82,12 @@ it("requires complete paid days and allows an explicitly chosen vehicle without 
   const paid = {
     ...sample, summary: "Two days in town", food: ["Thali", "Steamed momos", "Local sweets"],
     spots: ["Museum", "Garden", "Old market"].map(name => ({ name, why: "Explore on foot", bestTime: "Morning" })),
-    days: sample.days.map(day => ({ ...day, stay: "Town centre" })),
+    days: sample.days.map((day, i) => ({ ...day, day: i + 1, stay: "Town centre", meal: "Thali near the market",
+      stops: [
+        { time: "08:30", place: "Old town", activity: day.morning },
+        { time: "13:00", place: "Central park", activity: "Stop for lunch by the fountain" },
+        { time: "17:30", place: "City centre", activity: "Cross the bridge on foot" },
+      ] })),
     routes: { car: "Drive by road" },
   };
   expect(validDraft(paid, 2, true)).toBe(true);
