@@ -1,7 +1,4 @@
 import { checkout } from "../../../src/lib/razorpay.functions.ts";
+import { checkoutSettings } from "../_shared/checkout-settings.ts";
 
-Deno.serve(request => checkout(request, {
-  keyId: Deno.env.get("RAZORPAY_KEY_ID") ?? "",
-  keySecret: Deno.env.get("RAZORPAY_KEY_SECRET") ?? "",
-  grantSecret: Deno.env.get("TRIP_GRANT_SECRET") ?? "",
-}));
+Deno.serve(request => checkout(request, checkoutSettings(name => Deno.env.get(name))));

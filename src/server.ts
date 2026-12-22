@@ -48,13 +48,10 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const path = new URL(request.url).pathname;
-      if (path === "/api/create-order" || path === "/api/verify-payment") {
+      if (path === "/api/checkout-config" || path === "/api/create-order" || path === "/api/verify-payment") {
         const { checkout } = await import("./lib/razorpay.functions");
-        return await checkout(request, {
-          keyId: process.env["RAZORPAY_KEY_ID"] ?? "",
-          keySecret: process.env["RAZORPAY_KEY_SECRET"] ?? "",
-          grantSecret: process.env["TRIP_GRANT_SECRET"] ?? "",
-        });
+        const { checkoutSettings } = await import("../supabase/functions/_shared/checkout-settings");
+        return await checkout(request, checkoutSettings(name => process.env[name]));
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

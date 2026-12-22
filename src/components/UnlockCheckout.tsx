@@ -11,7 +11,7 @@ const api = import.meta.env.MODE === "pages" || import.meta.env["VITE_USE_HOSTED
   ? "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/razorpay"
   : "/api";
 
-async function post(action: "create-order" | "verify-payment", data: unknown) {
+async function post(action: "checkout-config" | "create-order" | "verify-payment", data: unknown) {
   const response = await fetch(api + "/" + action, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data), signal: AbortSignal.timeout(30000),
@@ -20,8 +20,11 @@ async function post(action: "create-order" | "verify-payment", data: unknown) {
   return response.json();
 }
 
-const orderSchema = z.object({
-  ok: z.literal(true), key_id: z.string().min(1), order_id: z.string().min(1),
+const configSchema = z.object({
+  ok: z.literal(true), key_id: z.string().regex(/^rzp_(test|live)_[A-Za-z0-9]+$/),
+});
+const orderSchema = configSchema.extend({
+  order_id: z.string().regex(/^order_[A-Za-z0-9]+$/), order_proof: z.string().regex(/^[a-f0-9]{64}$/),
   amount: z.number().int().min(100), currency: z.literal("INR"),
 });
 const verifiedSchema = z.object({
@@ -33,6 +36,16 @@ type RazorpaySuccessResponse = {
   razorpay_order_id: string;
   razorpay_payment_id: string;
   razorpay_signature: string;
+};
+
+type Confirmation = RazorpaySuccessResponse & {
+  trip: string;
+  plan: UnlockPlan;
+  upgrade: boolean;
+  amount: number;
+  currency: string;
+  order_proof: string;
+  starterSignature?: string;
 };
 
 type RazorpayInstance = {
@@ -88,21 +101,52 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
   const { language } = useLanguage();
   const labels = plannerCopy[language];
   const copy = labels.checkout;
-  const publicKey = import.meta.env["VITE_RAZORPAY_KEY_ID"] as string | undefined;
+  const [publicKey, setPublicKey] = useState("");
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [loading, setLoading] = useState(false);
   const [rzpOpen, setRzpOpen] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (open) {
-      setError("");
-      setLoading(false);
+    if (!open) return;
+    let active = true;
+    setPublicKey("");
+    setError("");
+    setLoading(false);
+    setRzpOpen(false);
+    // The server chooses the mode. Never show a test notice for a live order.
+    void post("checkout-config", {}).then(value => {
+      const { key_id } = configSchema.parse(value);
+      const localKey = api === "/api" && import.meta.env["VITE_RAZORPAY_KEY_ID"];
+      if (localKey && localKey !== key_id) throw new Error("Checkout configuration");
+      if (active) setPublicKey(key_id);
+    }).catch(() => { if (active) setError(copy.unavailable); });
+    return () => { active = false; };
+  }, [open, copy.unavailable]);
+
+  async function confirmPayment(receipt: Confirmation) {
+    setLoading(true);
+    setError("");
+    try {
+      if (receipt.trip !== await tripKey(input) || receipt.plan !== plan || receipt.upgrade !== upgrade)
+        throw new Error("Purchase mismatch");
+      const { grant } = verifiedSchema.parse(await post("verify-payment", receipt));
+      if (grant.trip !== receipt.trip || grant.tier !== plan) throw new Error("Grant mismatch");
+      await onVerified(grant);
+      setConfirmation(null);
+    } catch {
+      setError(copy.verify);
+      toast.error(copy.verify);
+    } finally {
       setRzpOpen(false);
+      setLoading(false);
     }
-  }, [open]);
+  }
 
   async function startRazorpayCheckout() {
     if (!plan || loading) return;
+    if (confirmation?.plan === plan && confirmation.upgrade === upgrade) return confirmPayment(confirmation);
+    if (!publicKey) return;
     setError("");
     setLoading(true);
 
@@ -117,7 +161,7 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
       ]);
 
       if (!scriptReady || !window.Razorpay || order.amount !== purchase.amount ||
-          (publicKey && order.key_id !== publicKey)) throw new Error("Invalid checkout");
+          order.key_id !== publicKey) throw new Error("Invalid checkout");
 
       let finished = false;
       const rzp = new window.Razorpay({
@@ -141,22 +185,20 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
         handler: async (response: RazorpaySuccessResponse) => {
           if (finished) return;
           finished = true;
-          try {
-            if (response.razorpay_order_id !== order.order_id) throw new Error("Order mismatch");
-            const { grant } = verifiedSchema.parse(await post("verify-payment", {
-              ...purchase, razorpay_order_id: order.order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            }));
-            if (grant.trip !== purchase.trip || grant.tier !== plan) throw new Error("Grant mismatch");
-            await onVerified(grant);
-          } catch {
+          if (response?.razorpay_order_id !== order.order_id) {
             setError(copy.verify);
-            toast.error(copy.verify);
-          } finally {
             setRzpOpen(false);
             setLoading(false);
+            return;
           }
+          const receipt = {
+            ...purchase, order_proof: order.order_proof, razorpay_order_id: order.order_id,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature,
+          };
+          setConfirmation(receipt);
+          setRzpOpen(false);
+          await confirmPayment(receipt);
         },
       });
 
@@ -181,6 +223,7 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
   }
 
   if (!plan) return null;
+  const retry = confirmation?.plan === plan && confirmation.upgrade === upgrade;
 
   return (
     <Dialog open={open && !rzpOpen} onOpenChange={(o) => { if (!o && !rzpOpen && !loading) onClose(); }}>
@@ -199,18 +242,20 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
             <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
             <span>{copy.info}</span>
           </div>
-          {publicKey?.startsWith("rzp_test_") && <p className="text-amber-200">{copy.test}</p>}
+          {publicKey.startsWith("rzp_test_") && <p className="text-amber-200">{copy.test}</p>}
         </div>
 
         {error && <p role="alert" className="text-center text-xs text-destructive">{error}</p>}
 
         <Button
           type="button"
-          disabled={loading}
+          disabled={loading || (!publicKey && !retry)}
           onClick={() => void startRazorpayCheckout()}
           className="unlock-cta h-12 text-base"
         >
-          {loading ? <><Loader2 className="animate-spin" />{copy.opening}</> : <><Smartphone />{copy.pay.replace("{amount}", String(amount))}</>}
+          {loading ? <><Loader2 className="animate-spin" />{retry ? copy.checking : copy.opening}</>
+            : retry ? <><ShieldCheck />{copy.recheck}</>
+            : <><Smartphone />{copy.pay.replace("{amount}", String(amount))}</>}
         </Button>
       </DialogContent>
     </Dialog>

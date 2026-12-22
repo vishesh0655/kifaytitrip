@@ -3,6 +3,7 @@ import { matchesTransport, reviewReason, correction, applyReview, validDraft, re
 import { initialPricing, priceTrip, rateKeys } from "../_shared/trip-pricing.ts";
 import { z } from "npm:zod@4.6.7";
 import { tripKey, verifyGrant } from "../_shared/access.ts";
+import { grantSecretForMode } from "../_shared/checkout-settings.ts";
 import { permitChecklist } from "./permits.ts";
 import { railJourney, routeDetails } from "./routes.ts";
 import { mapLookup } from "./map.ts";
@@ -80,7 +81,7 @@ Deno.serve(async (request) => {
     const proof = z.object({
       tier: z.enum(["starter", "vip"]), trip: z.string(), signature: z.string(),
     }).safeParse(body.grant);
-    if (!proof.success || !await verifyGrant(proof.data, await tripKey(trip), Deno.env.get("TRIP_GRANT_SECRET") ?? ""))
+    if (!proof.success || !await verifyGrant(proof.data, await tripKey(trip), grantSecretForMode(name => Deno.env.get(name))))
       return fail(403);
   }
   const invalid: ("origin" | "destination" | "stopover")[] = [];

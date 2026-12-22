@@ -56,9 +56,14 @@ Bus only allows changes of bus. Train + bus combines indexed rail endpoints and 
 
 ## Razorpay Standard Checkout
 
-Use Node 22.13+ and run `npm ci`. Copy `.env.example` to `.env` for a new workspace. Keep the Razorpay secret and a separate random 32-byte hex `TRIP_GRANT_SECRET` server-side. Only the public key ID belongs in `VITE_RAZORPAY_KEY_ID`.
+For local tests use Node 22.13+, run `npm ci`, copy `.env.example` to `.env` and supply test credentials. Keep `VITE_USE_HOSTED_CHECKOUT=false` for local TanStack API routes. Only the public test ID may go in `VITE_RAZORPAY_KEY_ID`. Run `npm run dev` and open /planner.
 
-- Run `npm run dev` and open /planner. With `VITE_USE_HOSTED_CHECKOUT=false`, TanStack handles POST /api/create-order and /api/verify-payment. Set it to true to use the deployed payment function in development.
-- Both static builds use the Supabase razorpay function. Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and TRIP_GRANT_SECRET in Supabase secrets. Deploy razorpay and trip-plan together. Set the GitHub Actions variable VITE_RAZORPAY_KEY_ID to the corresponding public ID and rebuild both sites.
-- Create an order with plan (starter or vip), trip (the tripKey hash), and optionally upgrade and starterSignature. The server sets the INR amount in paise. Verification takes the same purchase and Razorpay's three callback fields. Only a matching captured payment issues a trip grant.
-- Use test keys and [Razorpay test payment methods](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) to check success, failure and cancellation. Test payments grant access on public test deployments. Before live use, replace the test keys, rotate TRIP_GRANT_SECRET to invalidate test grants, enable automatic capture and rebuild. No database migration is needed.
+Both static sites get the public key ID at runtime from the Supabase `razorpay/checkout-config` function. Their builds need no payment credentials. The server sets the price in paise and signs the order, trip, tier, upgrade and origin. Verification checks this proof, the Razorpay signature, the paid order and the captured, unrefunded payment before issuing access. If confirmation is delayed, use **Check payment again** in the same dialog. Receipts and unlocked plans are held in memory and do not survive a refresh.
+
+### Hosted checkout
+
+1. Set test `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and a random 32-byte hex `TRIP_GRANT_SECRET` in [Supabase Edge Function Secrets](https://supabase.com/docs/guides/functions/secrets). The default mode is `test`. Deploy `razorpay`, `trip-plan` and the older `gemini-plan` alias together.
+2. Test both plans, upgrades, cancellations and failures using [Razorpay test methods](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/). Simulated payments grant test access.
+3. Confirm live account activation, approved websites and automatic capture on Razorpay. Enter `RAZORPAY_LIVE_KEY_ID` and `RAZORPAY_LIVE_KEY_SECRET` directly in Supabase. Use a new independent random 32-byte hex `TRIP_LIVE_GRANT_SECRET`. Never put these secrets in Vite, source control, logs or chat.
+4. Set `RAZORPAY_LIVE_ORIGINS` to the comma-separated HTTPS origins of approved sites, without paths or trailing slashes. Only the two production origins in `trustedOrigin` are supported. Browser origin checks do not replace server payment verification or Razorpay's IP restrictions.
+5. Set `RAZORPAY_MODE=live` last. This enables real payments and invalidates test access. Confirm the live public ID and prices on approved sites. Set `RAZORPAY_MODE=disabled` to pause checkout. Use `test` only when simulated unlocks are intentional.
