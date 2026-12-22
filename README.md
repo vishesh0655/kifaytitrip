@@ -58,7 +58,9 @@ Bus only allows changes of bus. Train + bus combines indexed rail endpoints and 
 
 For local tests use Node 22.13+, run `npm ci`, copy `.env.example` to `.env` and supply test credentials. Keep `VITE_USE_HOSTED_CHECKOUT=false` for local TanStack API routes. Only the public test ID may go in `VITE_RAZORPAY_KEY_ID`. Run `npm run dev` and open /planner.
 
-Both static sites get the public key ID at runtime from the Supabase `razorpay/checkout-config` function. Their builds need no payment credentials. The server sets the price in paise and signs the order, trip, tier, upgrade and origin. Verification checks this proof, the Razorpay signature, the paid order and the captured, unrefunded payment before issuing access. If confirmation is delayed, use **Check payment again** in the same dialog. Receipts and unlocked plans are held in memory and do not survive a refresh.
+Both static sites get the public key ID at runtime from the Supabase `razorpay/checkout-config` function. Their builds need no payment credentials. The server sets the price in paise and signs the order, trip, tier, upgrade and origin. Verification checks this proof, the Razorpay signature, the paid order and the captured, unrefunded payment before issuing access. If confirmation is delayed, use **Check payment again** in the same dialog.
+
+Live checkout saves a signed order reference in this browser before opening Razorpay. When the customer reloads the page or reopens the same trip, `restore-order` validates the reference and fetches the order and its payments from Razorpay before issuing access. The itinerary is cached in the current tab. Another device or a browser with cleared site data cannot recover the order automatically.
 
 ### Hosted checkout
 

@@ -86,7 +86,7 @@ const sections: {
     points: [
       {
         head: "Functional Local Storage",
-        body: "We utilize browser local storage or session cookies to retain active itinerary selections and temporary form parameters during your active visit.",
+        body: "Your browser saves a signed order reference for each live checkout so you can reopen the trip on this device. We recheck the payment with Razorpay before restoring access. We keep the itinerary in this tab for refreshes. Clearing site data removes these references and can prevent recovery. We do not store your card details or UPI PIN.",
       },
       {
         head: "Third-Party Analytics",

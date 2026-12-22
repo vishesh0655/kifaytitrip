@@ -36,7 +36,16 @@ const responseSchema = z.object({
 });
 
 export async function generateTripPlan(input: TripInput, language: Language, grant?: Grant,
-  preferences?: { transport?: TransportMode; customFare?: number; stay?: StayTier; passportCountry?: string; month?: string; notes: string }) {
+  preferences?: { transport?: TransportMode; customFare?: number; stay?: StayTier; passportCountry?: string; month?: string; notes: string },
+  restoring = false) {
+  // Reuse the exact itinerary in this tab only after the server rechecked the order.
+  const cacheKey = "kt.plan.v1." + grant?.trip + "." + language;
+  if (restoring && grant) {
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) return fullPlan(input, responseSchema.parse(JSON.parse(cached)));
+    } catch { /* Regenerate if storage is unavailable or corrupt. */ }
+  }
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -80,6 +89,12 @@ export async function generateTripPlan(input: TripInput, language: Language, gra
     };
   }
   const result = responseSchema.parse(payload);
+  const plan = fullPlan(input, result);
+  try { sessionStorage.setItem(cacheKey, JSON.stringify(result)); } catch { /* Rebuild from the verified order. */ }
+  return plan;
+}
+
+function fullPlan(input: TripInput, result: z.infer<typeof responseSchema>) {
   const { stays, transport, food, activities, permits } = result.costs;
   const base = stays + transport + food + activities + permits;
   if (!base || result.days.length !== input.days) throw new Error("Incomplete trip plan");

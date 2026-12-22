@@ -48,7 +48,7 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const path = new URL(request.url).pathname;
-      if (path === "/api/checkout-config" || path === "/api/create-order" || path === "/api/verify-payment") {
+      if (["/api/checkout-config", "/api/create-order", "/api/verify-payment", "/api/restore-order"].includes(path)) {
         const { checkout } = await import("./lib/razorpay.functions");
         const { checkoutSettings } = await import("../supabase/functions/_shared/checkout-settings");
         return await checkout(request, checkoutSettings(name => process.env[name]));

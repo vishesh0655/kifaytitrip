@@ -5,7 +5,7 @@ import { verifyGrant } from "../../supabase/functions/_shared/access";
 import { checkoutSettings, grantSecretForMode } from "../../supabase/functions/_shared/checkout-settings";
 
 const api = vi.hoisted(() => ({
-  orders: { create: vi.fn(), fetch: vi.fn() }, payments: { fetch: vi.fn() },
+  orders: { create: vi.fn(), fetch: vi.fn(), fetchPayments: vi.fn() }, payments: { fetch: vi.fn() },
 }));
 vi.mock("razorpay", () => ({ default: class { orders = api.orders; payments = api.payments; } }));
 
@@ -33,7 +33,29 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.orders.create.mockResolvedValue(order);
   api.orders.fetch.mockResolvedValue(order);
+  api.orders.fetchPayments.mockResolvedValue({ items: [paid] });
   api.payments.fetch.mockResolvedValue(paid);
+});
+it("restores a paid trip only after checking the bound order and current payment with Razorpay", async () => {
+  const created = await (await post(purchase, "create-order", live, site)).json();
+  const reference = { ...purchase, razorpay_order_id: created.order_id, order_proof: created.order_proof };
+  const restore = (patch = {}) => post({ ...reference, ...patch }, "restore-order", live, site);
+  for (const patch of [{ trip: "f".repeat(64) }, { order_proof: undefined }, { order_proof: "0".repeat(64) },
+    { plan: "vip", amount: 9900 }, { razorpay_order_id: "order_wrong" }, { upgrade: true }])
+    expect((await restore(patch)).status).toBe(400);
+  expect(api.orders.fetchPayments).not.toHaveBeenCalled();
+  for (const patch of [{ amount_refunded: 1 }, { status: "authorized" }, { order_id: "order_other" },
+    { amount: 5000 }, { currency: "USD" }]) {
+    api.orders.fetchPayments.mockResolvedValueOnce({ items: [{ ...paid, ...patch }] });
+    expect((await restore()).status).toBe(400);
+  }
+  api.orders.fetch.mockResolvedValueOnce({ ...order, status: "created" });
+  api.orders.fetchPayments.mockResolvedValueOnce({ items: [] });
+  expect(await (await restore()).json()).toEqual({ ok: true, verified: false });
+  api.orders.fetchPayments.mockResolvedValueOnce({ items: [{ ...paid, status: "failed" }, paid] });
+  const result = await (await restore()).json();
+  expect(await verifyGrant(result.grant, purchase.trip, live.grantSecret)).toBe(true);
+  expect(api.orders.create).toHaveBeenCalledTimes(1);
 });
 
 it("creates a server-priced order without leaking either secret", async () => {

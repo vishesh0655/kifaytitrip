@@ -20,9 +20,12 @@ const purchase = z.object({
   amount: z.number().int().min(100).optional(),
   currency: z.literal("INR").optional(),
 }).strict();
-const payment = purchase.extend({
-  order_proof: signature.optional(),
+const recovery = purchase.extend({
+  order_proof: signature,
   razorpay_order_id: orderIdSchema,
+});
+const payment = recovery.extend({
+  order_proof: signature.optional(),
   razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]{1,80}$/),
   razorpay_signature: signature,
 });
@@ -49,7 +52,7 @@ export async function checkout(request: Request, config: Settings) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (request.method !== "POST") return fail(405, "method");
   const action = new URL(request.url).pathname.split("/").pop();
-  if (action !== "create-order" && action !== "verify-payment" && action !== "checkout-config")
+  if (action !== "create-order" && action !== "verify-payment" && action !== "checkout-config" && action !== "restore-order")
     return fail(404, "endpoint");
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail(400, "input");
   const input = await readJson(request, 4096);
@@ -61,14 +64,16 @@ export async function checkout(request: Request, config: Settings) {
   if (action === "checkout-config") return reply(200, { ok: true, key_id: keyId });
   const body = input.data;
   const callback = action === "verify-payment" ? payment.safeParse(body) : null;
-  const parsed = callback ?? purchase.safeParse(body);
+  const restore = action === "restore-order" ? recovery.safeParse(body) : null;
+  const parsed = callback ?? restore ?? purchase.safeParse(body);
   if (!parsed.success) return fail(400, "input");
   const data = parsed.data;
   const amount = resolveUnlockAmount(data.plan, data.upgrade) * 100;
   if (!Number.isSafeInteger(amount) || amount < 100 || (data.amount !== undefined && data.amount !== amount))
     return fail(400, "amount");
-  if (data.upgrade && (data.plan !== "vip" || !data.starterSignature ||
-      !matches(sign(grantSecret, grantMessage("starter", data.trip)), data.starterSignature)))
+  // Recovery already has a signed order which could only be created after the upgrade check.
+  if (data.upgrade && (data.plan !== "vip" || (!restore && (!data.starterSignature ||
+      !matches(sign(grantSecret, grantMessage("starter", data.trip)), data.starterSignature)))))
     return fail(400, "upgrade");
 
   // Carry the server-issued order ID and purchase across requests without a database.
@@ -77,7 +82,7 @@ export async function checkout(request: Request, config: Settings) {
   ]));
   try {
     const client = new Razorpay({ key_id: keyId, key_secret: keySecret });
-    if (!callback) {
+    if (!callback && !restore) {
       if (!allowOrder(request)) return fail(429, "rate");
       const order = await client.orders.create({
         amount, currency: "INR", receipt: "kt_" + randomUUID(),
@@ -88,20 +93,29 @@ export async function checkout(request: Request, config: Settings) {
       return reply(200, { ok: true, key_id: keyId, order_id: order.id, order_proof: orderProof(order.id), amount, currency: "INR" });
     }
 
-    if (!callback.success) return fail(400, "input");
-    const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: proof } = callback.data;
+    const receipt = callback ?? restore;
+    if (!receipt?.success) return fail(400, "input");
+    const { razorpay_order_id: orderId, order_proof: binding } = receipt.data;
     // Only older test clients can omit the order binding during the rollout.
-    const binding = callback.data.order_proof;
     if (binding ? !matches(orderProof(orderId), binding) : mode !== "test") return fail(400, "order");
-    if (!matches(sign(keySecret, orderId + "|" + paymentId), proof)) return fail(400, "signature");
+    const paymentId = callback?.success ? callback.data.razorpay_payment_id : null;
+    if (callback?.success && !matches(sign(keySecret, orderId + "|" + paymentId), callback.data.razorpay_signature))
+      return fail(400, "signature");
 
     // Reconcile the signed callback against Razorpay's server-side order and captured payment.
     if (!allowVerification(request)) return fail(429, "rate");
-    const [order, paid] = await Promise.all([client.orders.fetch(orderId), client.payments.fetch(paymentId)]);
-    if (order.id !== orderId || order.status !== "paid" || order.notes?.["trip"] !== data.trip ||
+    const [order, payments] = await Promise.all([
+      client.orders.fetch(orderId),
+      paymentId ? client.payments.fetch(paymentId).then(p => [p]) : client.orders.fetchPayments(orderId).then(r => r.items),
+    ]);
+    if (order.id !== orderId || order.notes?.["trip"] !== data.trip ||
         order.notes["tier"] !== data.plan || order.notes["upgrade"] !== String(data.upgrade) ||
-        Number(order.amount) !== amount || order.currency !== "INR" ||
-        paid.id !== paymentId || paid.order_id !== order.id || Number(paid.amount) !== amount ||
+        Number(order.amount) !== amount || order.currency !== "INR")
+      return fail(400, "unconfirmed");
+    if (restore && order.status !== "paid" && payments.every(p => p.status === "failed"))
+      return reply(200, { ok: true, verified: false });
+    const paid = payments.find(p => p.status === "captured" && p.order_id === orderId);
+    if (order.status !== "paid" || !paid || (paymentId && paid.id !== paymentId) || Number(paid.amount) !== amount ||
         paid.currency !== "INR" || paid.status !== "captured" || paid.amount_refunded !== 0)
       return fail(400, "unconfirmed");
     return reply(200, { ok: true, verified: true, grant: {

@@ -4,7 +4,7 @@ import { withRates, spendingRows } from "@/lib/spending";
 import type { Pricing } from "../../supabase/functions/_shared/trip-pricing";
 import { TravelChecks } from "@/components/TravelChecks";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { motion } from "motion/react";
 import { Minus, Plus, Sparkles, Copy, Pencil, Share2, Check, Lock, History } from "lucide-react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { StaySuggestions } from "@/components/StaySuggestions";
 import { RouteTimeline } from "@/components/RouteTimeline";
 import { BudgetAdjusterAndSplit, PackingChecklist, RouteModeStrip } from "@/components/TripEnhancements";
 import { PDF_UPGRADE_PRICE, type Grant, UNLOCK_PRICES, type UnlockPlan } from "@/lib/trip-unlock";
+import { forgetOpenTrip, openTripOnReload, restorePurchase } from "@/lib/checkout";
 import { adjustPlanBudget, defaultTripOptions, stayAvailable, clearRecentTrips, readRecentTrips, saveRecentTrip, type StayTier, type TransportMode } from "@/lib/trip-tools";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -83,7 +84,7 @@ function Planner() {
       (field ?? document.querySelector(".trip-form [role=alert]"))?.scrollIntoView({ block: "center" });
     }
   }, [errors]);
-  const [result, setResult] = useState<{ input: TripInput; plan: MockPlan } | null>(null);
+  const [result, setResult] = useState<{ input: TripInput; plan: MockPlan; restored: Grant | undefined } | null>(null);
   const [recentTrips, setRecentTrips] = useState<TripInput[]>([]);
   const set = (k: keyof typeof form, v: string) => {
     setForm(f => ({ ...f, [k]: v }));
@@ -92,8 +93,13 @@ function Planner() {
     setErrors(prev => ({ ...prev, [k]: "" }));
   };
 
+  const reopenAfterReload = useEffectEvent((trip: TripInput) => loadRecent(trip));
   useEffect(() => {
-    setRecentTrips(readRecentTrips());
+    const trips = readRecentTrips();
+    setRecentTrips(trips);
+    let active = true;
+    void openTripOnReload(trips).then(trip => { if (active && trip) reopenAfterReload(trip); });
+    return () => { active = false; };
   }, []);
 
   function loadRecent(trip: TripInput) {
@@ -126,13 +132,21 @@ function Planner() {
     setSuggestions({});
     setGenerating(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
+    let restored: Grant | undefined;
     try {
-      const plan = await generateTripPlan(input, language, undefined, mode || amount || request.trim() ? {
+      restored = await restorePurchase(input);
+    } catch {
+      setErrors({ route: labels.checkout.recovery });
+      setGenerating(false);
+      return;
+    }
+    try {
+      const plan = await generateTripPlan(input, language, restored, mode || amount || request.trim() ? {
         ...(mode ? { transport: mode } : amount ? { transport: "custom" as const } : {}),
         ...(amount ? { customFare: Number(amount) } : {}), notes: request.trim(),
-      } : undefined);
+      } : undefined, !!restored && !mode && !amount && !request.trim());
       setRecentTrips(saveRecentTrip(input));
-      setResult({ input, plan });
+      setResult({ input, plan, restored });
     } catch (error) {
       if (error instanceof UnknownPlace) {
         setSuggestions(error.suggestions);
@@ -313,7 +327,7 @@ function Planner() {
             </form>
           </motion.div>
         ) : (
-          <Result {...result} preferred={preferred} fare={fare} setFare={setFare} notes={notes} setNotes={setNotes} onEdit={() => { setResult(null); window.scrollTo(0, 0); }} />
+          <Result {...result} preferred={preferred} fare={fare} setFare={setFare} notes={notes} setNotes={setNotes} onEdit={() => { forgetOpenTrip(); setResult(null); window.scrollTo(0, 0); }} />
         )}
       </section>
       <Disclaimer />
@@ -322,7 +336,7 @@ function Planner() {
   );
 }
 
-function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, preferred }: { preferred: LandChoice; fare: string; setFare: (s: string) => void; notes: string; setNotes: (s: string) => void; input: TripInput; plan: MockPlan; onEdit: () => void }) {
+function Result({ input, plan: preview, restored, onEdit, fare, setFare, notes, setNotes, preferred }: { restored: Grant | undefined; preferred: LandChoice; fare: string; setFare: (s: string) => void; notes: string; setNotes: (s: string) => void; input: TripInput; plan: MockPlan; onEdit: () => void }) {
   const { language, t } = useLanguage();
   const [chosenTransport, setTransport] = useState<TransportMode | undefined>(fare ? "custom" : preferred || undefined);
   const [chosenStay, setStay] = useState<StayTier>();
@@ -334,7 +348,7 @@ function Result({ input, plan: preview, onEdit, fare, setFare, notes, setNotes, 
     plan.customFare = Number(fare);
     plan.routes = { ...plan.routes, custom: (preferred && plan.routes?.[preferred]) || labels.choices.custom };
   }
-  const [grant, setGrant] = useState<Grant | null>(null);
+  const [grant, setGrant] = useState<Grant | null>(restored ?? null);
   const [passportCountry, setPassportCountry] = useState("");
   const [month, setMonth] = useState("");
   const [updating, setUpdating] = useState(false);

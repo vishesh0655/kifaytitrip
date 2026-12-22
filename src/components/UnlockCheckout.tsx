@@ -5,20 +5,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { PLAN_NAMES, type Grant, type UnlockPlan, tripKey } from "@/lib/trip-unlock";
 import { plannerCopy, useLanguage } from "@/lib/language";
+import { api, post, rememberOrder, verifiedSchema } from "@/lib/checkout";
 import { z } from "zod";
-
-const api = import.meta.env.MODE === "pages" || import.meta.env["VITE_USE_HOSTED_CHECKOUT"] === "true"
-  ? "https://oqpwchnxndvyqiksweip.supabase.co/functions/v1/razorpay"
-  : "/api";
-
-async function post(action: "checkout-config" | "create-order" | "verify-payment", data: unknown) {
-  const response = await fetch(api + "/" + action, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data), signal: AbortSignal.timeout(30000),
-  });
-  if (!response.ok) throw new Error(action);
-  return response.json();
-}
 
 const configSchema = z.object({
   ok: z.literal(true), key_id: z.string().regex(/^rzp_(test|live)_[A-Za-z0-9]+$/),
@@ -26,10 +14,6 @@ const configSchema = z.object({
 const orderSchema = configSchema.extend({
   order_id: z.string().regex(/^order_[A-Za-z0-9]+$/), order_proof: z.string().regex(/^[a-f0-9]{64}$/),
   amount: z.number().int().min(100), currency: z.literal("INR"),
-});
-const verifiedSchema = z.object({
-  ok: z.literal(true), verified: z.literal(true),
-  grant: z.object({ tier: z.enum(["starter", "vip"]), trip: z.string(), signature: z.string() }),
 });
 
 type RazorpaySuccessResponse = {
@@ -162,6 +146,16 @@ export function UnlockCheckout({ open, plan, amount, input, previous, upgrade = 
 
       if (!scriptReady || !window.Razorpay || order.amount !== purchase.amount ||
           order.key_id !== publicKey) throw new Error("Invalid checkout");
+
+      if (publicKey.startsWith("rzp_live_")) {
+        try {
+          rememberOrder({ plan, upgrade, trip: purchase.trip, razorpay_order_id: order.order_id, order_proof: order.order_proof });
+        } catch {
+          setLoading(false);
+          setError(copy.storage);
+          return;
+        }
+      }
 
       let finished = false;
       const rzp = new window.Razorpay({
